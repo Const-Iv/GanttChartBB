@@ -1,9 +1,10 @@
 import { normalizeToLocalMidnight } from "@/lib/dateUtils";
-import type { ConstraintType, TaskViolation } from "@/lib/types";
+import { shiftTaskWorkingDaysWithBreaks } from "@/lib/schedule/dates";
+import type { ConstraintType, Task, TaskViolation } from "@/lib/types";
 
 type ConstraintViolation = Extract<TaskViolation, { kind: "constraint" }>;
 
-export interface TaskConstraintViolationInput {
+export interface TaskConstraintViolationInput extends Pick<Task,"constraintMetadata"|"manualWorkingDates"|"breakDates"> {
   constraintType?: ConstraintType;
   constraintDate?: Date | null;
   actualStart: Date;
@@ -30,14 +31,16 @@ export const getTaskConstraintViolation = ({
   constraintType,
   constraintDate,
   actualStart,
-  actualFinish,
+  actualFinish, constraintMetadata, manualWorkingDates, breakDates,
 }: TaskConstraintViolationInput): ConstraintViolation | null => {
   if (!constraintType || !constraintDate) {
     return null;
   }
 
   const startDayDiff = compareByLocalDay(actualStart, constraintDate);
-  const finishDayDiff = compareByLocalDay(actualFinish, constraintDate);
+  const finishDay = constraintMetadata?.finishDayConvention === "inclusive"
+    ? shiftTaskWorkingDaysWithBreaks(actualFinish, -1, new Set(breakDates), new Set(manualWorkingDates)) : actualFinish;
+  const finishDayDiff = compareByLocalDay(finishDay, constraintDate);
 
   switch (constraintType) {
     case "SNET":

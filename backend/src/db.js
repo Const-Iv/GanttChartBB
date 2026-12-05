@@ -6537,26 +6537,53 @@ const applyProjectChanges = (payload, projectId, principal) => {
 
 const isManualMoveId = value => typeof value === "string" && /^manual-move-[0-9a-f-]{36}$/u.test(value);
 
-const readManualMoveOutcome = (projectId, principal, id) => {
-  if (!isManualMoveId(id)) throw new Error("Invalid move identifier.");
-  const row = db.prepare(`SELECT applied FROM project_write_receipts
-    WHERE project_id = ? AND principal_key = ? AND change_id = ?`)
-    .get(resolveProjectId(projectId), normalizeProjectViewPrincipal(principal), id);
-  return row ? (row.applied < 0 ? "rejected" : "saved") : "unknown";
+const manualMoveReceipt = (projectId, principal, id) => {
+  if (!isManualMoveId(id)) throw createImportRollbackError("MANUAL_MOVE_INVALID", "Неверный номер попытки.");
+  const project = resolveProjectId(projectId), user = normalizeProjectViewPrincipal(principal);
+  const own = db.prepare("SELECT applied FROM project_write_receipts WHERE project_id=? AND principal_key=? AND change_id=?")
+    .get(project, user, id);
+  if (!own && db.prepare("SELECT 1 FROM project_write_receipts WHERE change_id=? LIMIT 1").get(id))
+    throw createImportRollbackError("MANUAL_MOVE_FORBIDDEN", "Нет доступа к этой попытке.");
+  return own;
 };
+const readManualMoveOutcome = (projectId, principal, id) => {
+  const receipt = manualMoveReceipt(projectId, principal, id);
+  if (!receipt) return "unknown";
+  if (receipt.applied === -2) return "closed";
+  return receipt.applied < 0 ? "rejected" : "saved";
+};
+const markManualMove = (projectId, principal, id, applied) => {
+  const meta = getProjectStateMetadata(projectId, principal);
+  db.prepare(`INSERT INTO project_write_receipts
+    (project_id, principal_key, change_id, business_revision, view_revision, applied, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(project_id, principal_key, change_id)
+    DO UPDATE SET applied=excluded.applied WHERE project_write_receipts.applied < 0`)
+    .run(resolveProjectId(projectId),normalizeProjectViewPrincipal(principal),id,meta.projectRevision,meta.viewRevision,applied,new Date().toISOString());
+};
+const closeManualMove = (projectId, principal, id) => db.transaction(() => {
+  assertProjectWritable(projectId);
+  const outcome = readManualMoveOutcome(projectId, principal, id);
+  if (outcome === "saved" || outcome === "closed") return outcome;
+  markManualMove(projectId, principal, id, -2);
+  return "closed";
+}).immediate();
 
 const applyRevisionCheckedChanges = (payload, projectId, principal) => {
   const id = payload?.write?.changeId;
   if (!isManualMoveId(id)) return applyProjectChanges(payload, projectId, principal);
   const result = db.transaction(() => {
     const existing = readManualMoveOutcome(projectId, principal, id);
+    if (existing === "closed") throw createImportRollbackError("MANUAL_MOVE_CLOSED", "Эта попытка переноса закрыта.");
+    if (existing === "unknown" && payload.write.replacesManualMoveId !== undefined) {
+      const previous = payload.write.replacesManualMoveId;
+      if (previous === id || manualMoveReceipt(projectId,principal,previous)?.applied !== -3)
+        throw createImportRollbackError("MANUAL_MOVE_CLOSED", "Предыдущую попытку уже завершили.");
+      markManualMove(projectId,principal,previous,-2);
+    }
     if (existing === "rejected") return { rejected: true };
     const metadata = getProjectStateMetadata(projectId, principal);
     const reject = error => {
-      db.prepare(`INSERT INTO project_write_receipts
-        (project_id, principal_key, change_id, business_revision, view_revision, applied, created_at)
-        VALUES (?, ?, ?, ?, ?, -1, ?)`).run(resolveProjectId(projectId), normalizeProjectViewPrincipal(principal),
-          id, metadata.projectRevision, metadata.viewRevision, new Date().toISOString());
+      markManualMove(projectId,principal,id,error ? -1 : -3);
       return { rejected: true, error };
     };
     if (existing !== "saved" && payload.write.baseProjectRevision !== metadata.projectRevision) return reject(null);
@@ -8771,6 +8798,7 @@ module.exports = {
   loadProjectViewState,
   applyProjectChanges: applyRevisionCheckedChanges,
   readManualMoveOutcome,
+  closeManualMove,
   saveProjectState,
   exportProjectWorkspace,
   validateProjectWorkspacePayload,

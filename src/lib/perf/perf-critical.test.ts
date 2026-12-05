@@ -272,7 +272,7 @@ const buildScenarioLinesFixture = (count: number): ScenarioLine[] =>
   }));
 
 perfGuardDescribe("critical performance baseline", () => {
-  it("calculates a history-heavy project within five seconds without changing the legacy result", () => {
+  it("calculates the saved working plan and forecast of a history-heavy project within five seconds", () => {
     const durations: number[] = [];
     for (let run = 0; run < 6; run += 1) {
       const snapshot = buildHistoryHeavyProjectCalculationFixture();
@@ -281,9 +281,15 @@ perfGuardDescribe("critical performance baseline", () => {
       if (run > 0) durations.push(performance.now() - startedAt);
       const serialized = JSON.stringify(result, (key, value) =>
         key === "calculatedAt" ? undefined : value instanceof Map ? Object.fromEntries(value) : value);
-      // Captured from the original complete calculation, before calendar optimization.
+      const saved = new Map(snapshot.tasksData.filter(task => !task.isParent).map(task => [task.id,task]));
+      for (const task of result.schedule.scheduledTasks) {
+        const input = saved.get(task.id);
+        if (input && task.startDate.getTime() !== input.startDate.getTime()) throw new Error("Working day changed for "+task.id);
+      }
+      expect(Object.keys(result.schedule.forecastStartDays ?? {})).toHaveLength(snapshot.tasksData.length);
+      // Freeze the complete result of the saved-placement contract, including its independent forecast.
       expect(createHash("sha256").update(serialized).digest("hex"))
-        .toBe("7f5178ece24f7f2f2d91f58b2aea4dc01628c42da641c7037f29b42c84766359");
+        .toBe("a3cc0550d9b7b41a42000326654acd726da7f21a87701aecdcc90dba7fe0e866");
     }
     const ordered = durations.toSorted((left, right) => left - right);
     console.info("[history-heavy-calculation]", JSON.stringify({

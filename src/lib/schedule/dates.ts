@@ -179,6 +179,16 @@ export const getTaskWorkingDates = (task: Task): Date[] => {
   return dates;
 };
 
+export function getSchedulingConstraintDate(task: Pick<Task, "constraintDate" | "constraintType" | "constraintMetadata" | "manualWorkingDates" | "breakDates">) {
+  if (!task.constraintDate) return null;
+  const entered = new Date(task.constraintDate);
+  if (task.constraintMetadata?.finishDayConvention !== "inclusive" || !["MFO", "FNET", "FNLT"].includes(task.constraintType ?? "")) return entered;
+  const breaks = new Set(task.breakDates);
+  const extra = new Set(task.manualWorkingDates);
+  const lastWorkingDay = task.constraintType === "FNET" ? alignToTaskWorkingDayForward(entered, breaks, extra) : entered;
+  return shiftTaskWorkingDaysWithBreaks(lastWorkingDay, 1, breaks, extra);
+}
+
 export const getTaskFinishDateByDuration = (task: Task) => {
   const breakSet = getTaskBreakDateSet(task);
   const manualSet = getTaskManualWorkingDateSet(task);

@@ -140,6 +140,7 @@ export const calculateProjectFromSnapshot = (
     }, 0);
   };
   const schedule = recalculateProject({
+    workingPlacement: true,
     includeActiveBlocks,
     tasksData: snapshot.tasksData,
     projectStartDate: snapshot.projectStartDate,

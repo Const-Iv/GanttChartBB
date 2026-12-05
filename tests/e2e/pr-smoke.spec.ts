@@ -147,6 +147,7 @@ type QaStateTask = {
   status?: string | null;
   progress?: number | null;
   startDate?: string | null;
+  manualStartDay?: string | null;
   duration?: number | null;
   constraintType?: string | null;
   constraintDate?: string | null;
@@ -154,6 +155,7 @@ type QaStateTask = {
   breakDates?: string[] | null;
   manualWorkingDates?: string[] | null;
   segments?: Array<{
+    id?: string;
     startDate?: string | null;
     duration?: number | null;
     status?: string | null;
@@ -496,14 +498,15 @@ test("PR smoke: task drawer add/delete segment keeps shared base for gantt and t
 
 test("PR smoke: shared segment date picker moves seeded task to selected day", async ({ page, request }) => {
   await withQaWorkspaceViaApi(page, request, async (workspace) => {
-    await seedDrawerMoveQaState(request, workspace);
+    await seedDrawerMoveQaState(request, workspace, "2026-12-05");
     await openQaWorkspaceRoute(page, workspace, "gantt");
 
     await openTaskDrawerForTaskId(page, "qa-moving-leaf");
     const drawer = page.getByTestId("task-drawer");
     const startTrigger = getSegmentStartDateTrigger(drawer);
 
-    const targetStartDate = getNextWorkingDateValue(await getSegmentStartDateKey(startTrigger));
+    await expect(startTrigger).toHaveAttribute("data-date-key", "2026-12-05");
+    const targetStartDate = "2026-12-08";
     await selectInlineCalendarDate(page, startTrigger, targetStartDate);
 
     const jumpButton = page.locator("[data-task-row-id='qa-moving-leaf'] [data-testid='gantt-task-jump-button']");
@@ -516,6 +519,11 @@ test("PR smoke: shared segment date picker moves seeded task to selected day", a
     await expect.poll(async () => getSegmentStartDateKey(getSegmentStartDateTrigger(page.getByTestId("task-drawer")))).toBe(
       targetStartDate
     );
+    const saved = await loadQaProjectState(page, workspace.projectId);
+    const moved = saved.state?.tasksData?.find(task => task.id === "qa-moving-leaf");
+    expect(moved?.manualStartDay).toBe(targetStartDate);
+    expect(moved?.segments?.[0]?.id).toBe("segment-qa-moving-leaf-1");
+    expect(moved?.segments?.[0]?.startDate?.slice(0, 10)).toBe(targetStartDate);
   });
 });
 

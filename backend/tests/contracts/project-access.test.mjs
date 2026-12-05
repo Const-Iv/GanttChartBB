@@ -179,6 +179,13 @@ describe("project authorization on both API mounts", () => {
       const current = loadProjectState("allowed");
       const project = { name: current.projectName, startDate: current.projectStartDate };
       const body = { project, changes: { groups: { upsert: [{ id: "group-edit", name: "Scoped edit", color: "#ffd200", order: 0, isCollapsed: false }] } } };
+      const attempt="manual-move-"+crypto.randomUUID();
+      const close=prefix+"/state/manual-move/"+attempt+"/close?projectId=";
+      for(const actor of ["reader","viewer","timeline-editor"])
+        assert.equal((await request(cookies[actor],close+"allowed",{method:"POST",body:"{}"})).status,403);
+      assert.equal((await request(cookies.editor,close+"other",{method:"POST",body:"{}"})).status,403);
+      assert.equal((await request(cookies.editor,close+"allowed",{method:"POST",body:"{}"})).body.outcome,"closed");
+      assert.equal((await request(cookies.owner,close+"allowed",{method:"POST",body:"{}"})).status,403);
       assert.equal((await request(cookies["timeline-editor"], prefix + "/state?projectId=allowed", { method: "PATCH", body: JSON.stringify(body) })).status, 403);
       assert.equal((await request(cookies.editor, prefix + "/state?projectId=allowed", { method: "PATCH", body: JSON.stringify(body) })).status, 200);
       assert.equal(loadProjectState("allowed").groups[0].name, "Scoped edit");

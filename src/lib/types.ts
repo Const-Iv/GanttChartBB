@@ -281,6 +281,7 @@ export interface Task {
   workPlan?: TaskWorkPlan | null;
   planningHistory?: {
     version: 1;
+    placement?: "automatic";
     beforeReplan?: Record<string, unknown>;
     assignedDays?: { units: Record<string, number>; hours: Record<string, Record<string, number>> };
     activeFrom?: string;
@@ -295,7 +296,7 @@ export interface Task {
   lateFinish?: Date;
   float?: number;
   isCritical?: boolean;
-  constraintMetadata?: { version: 1; kind: "planning" | "external"; origin: string; reason: string } | null;
+  constraintMetadata?: { finishDayConvention?: "inclusive"; version: 1; kind: "planning" | "external"; origin: string; reason: string } | null;
   constraintType?: ConstraintType;
   constraintDate?: Date | null;
   manualStartDay?: string | null;

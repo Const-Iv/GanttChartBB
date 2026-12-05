@@ -6,6 +6,7 @@ import {
   alignToWorkingDayForward,
   countTaskWorkingDaysBetween,
   formatDateKey,
+  getSchedulingConstraintDate,
   getTaskBreakDateSet,
   getTaskManualWorkingDateSet,
   getTaskWorkingDates,
@@ -18,7 +19,7 @@ import { normalizeProjectDate } from "@/lib/schedule/projectTimeZone";
 import { getFsRequiredStart } from "@/lib/schedule/dependencyRules";
 
 
-const buildParentWindowFromChildren = (children: Task[]) => {
+export const buildParentWindowFromChildren = (children: Task[]) => {
   const workingDatesByKey = new Map<string, Date>();
 
   children.forEach((child) => {
@@ -87,7 +88,7 @@ export type ResourceLatePass = {
   constrainFinish: (task: Task, latestFinish: Date) => Date;
 };
 
-export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourceLatePass?: ResourceLatePass): Task[] {
+export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourceLatePass?: ResourceLatePass, fixedStarts?: ReadonlySet<string>): Task[] {
   const taskMap = new Map<string, Task>();
   const calculated = new Map<string, Task>();
   // Нормализуем projectStart до полуночи, чтобы корректно сравнивать с constraintDate
@@ -169,7 +170,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
     // Apply date constraints (forward)
     const hasPlanningAnchor = Boolean(task.manualStartDay) && task.constraintMetadata?.kind === "planning";
     const constraintType = hasPlanningAnchor ? "ASAP" : task.constraintType || "ASAP";
-    const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
+    const constraintDate = getSchedulingConstraintDate(task);
 
     const selectedDay = task.manualStartDay ? parseDateKey(task.manualStartDay) : null;
     if (selectedDay && selectedDay > earliestStartDate) earliestStartDate = selectedDay;
@@ -233,7 +234,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
     }
     earliestStartDate = alignToTaskWorkingDayForward(earliestStartDate, breakSet, manualSet);
 
-    if (task.status === "done" || task.segments?.some(segment => segment.status === "done")) {
+    if (fixedStarts?.has(task.id) || task.status === "done" || task.segments?.some(segment => segment.status === "done")) {
       earliestStartDate = new Date(task.startDate);
     }
     const nextTask = moveTaskSchedule(task, earliestStartDate);
@@ -367,7 +368,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
 
     // Apply date constraints (backward)
     const constraintType = task.manualStartDay && task.constraintMetadata?.kind === "planning" ? "ASAP" : task.constraintType || "ASAP";
-    const constraintDate = task.constraintDate ? new Date(task.constraintDate) : null;
+    const constraintDate = getSchedulingConstraintDate(task);
 
     switch (constraintType) {
       case "SNLT":
@@ -416,7 +417,7 @@ export function calculateSchedule(tasks: Task[], projectStartDate: Date, resourc
       manualSet
     );
 
-    if (constraintType === "ALAP" && !resourceLatePass) {
+    if (constraintType === "ALAP" && !resourceLatePass && !fixedStarts?.has(task.id)) {
       task.earlyStart = new Date(task.lateStart);
       task.earlyFinish = new Date(task.lateFinish);
     }

@@ -1370,6 +1370,7 @@ export const seedScenarioOptimizerQaState = async (
 export const seedDrawerMoveQaState = async (
   apiContext: APIRequestContext,
   workspace: QaWorkspaceHandle,
+  startDay?: string,
 ) => {
   if (!workspace.projectId) {
     throw new Error("Невозможно подготовить QA state без projectId.");
@@ -1389,12 +1390,13 @@ export const seedDrawerMoveQaState = async (
 
   const state = payload.state as Record<string, unknown>;
   const projectStartDate =
-    typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
+    startDay ?? (typeof state.projectStartDate === "string" && state.projectStartDate.length > 0
       ? state.projectStartDate
-      : "2026-04-01";
+      : "2026-04-01");
 
   const seededState = {
     ...state,
+    projectStartDate,
     groups: [
       {
         id: "qa-group-source",
@@ -1495,7 +1497,8 @@ const openTaskDrawerForRow = async (page: Page, row: Locator) => {
   await row.hover({ force: true });
   const settingsButton = row.locator("[data-task-settings-button='true']").first();
   await expect(settingsButton).toBeVisible({ timeout: 30_000 });
-  await settingsButton.click({ force: true });
+  await settingsButton.evaluate(el => el.scrollIntoView({block: "center", inline: "nearest", behavior: "instant"}));
+  await settingsButton.click();
   await expect(drawer).toBeVisible({ timeout: 30_000 });
   await expect(drawer).toHaveAttribute("data-task-id", taskId);
   return taskId;

@@ -262,6 +262,14 @@ test("selected dates survive older writes, guarded moves have one atomic receipt
   assert.equal((await lookup(id)).body.outcome, "unknown");
   assert.equal((await fetchJson(route, "PATCH", patch)).status, 200);
   assert.equal((await lookup(id)).body.outcome, "saved");
+  const close = key => fetchJson("/gant/api/state/manual-move/"+key+"/close?projectId="+pid,"POST",{});
+  assert.equal((await close(id)).body.outcome,"saved");
+  const undelivered="manual-move-"+crypto.randomUUID();
+  assert.equal((await close(undelivered)).body.outcome,"closed");
+  assert.equal((await close(undelivered)).body.outcome,"closed");
+  const closedPatch=await fetchJson(route,"PATCH",{...patch,write:{...patch.write,changeId:undelivered}});
+  assert.equal(closedPatch.status,409);
+  assert.equal(closedPatch.body.code,"MANUAL_MOVE_CLOSED");
   const after = (await fetchJson(route)).body;
   assert.deepEqual(after.state.tasksData.map(t=>t.manualStartDay), ["2026-12-18","2026-12-18"]);
   const legacy = { ...after.state.tasksData[0], name: "later" };
@@ -273,6 +281,11 @@ test("selected dates survive older writes, guarded moves have one atomic receipt
   const rejected = "manual-move-" + crypto.randomUUID();
   assert.equal((await fetchJson(route,"PATCH",{...patch,write:{...patch.write,changeId:rejected}})).status,409);
   assert.equal((await lookup(rejected)).body.outcome,"rejected");
+  assert.equal((await close(rejected)).body.outcome,"closed");
+  const replacement=await fetchJson(route,"PATCH",{...patch,write:{changeId:"manual-move-"+crypto.randomUUID(),
+    replacesManualMoveId:rejected,baseProjectRevision:(await fetchJson(route)).body.revision.projectRevision}});
+  assert.equal(replacement.status,409);
+  assert.equal(replacement.body.code,"MANUAL_MOVE_CLOSED");
   assert.equal((await fetchJson(route)).body.state.tasksData[0].name,"later");
   assert.equal((await fetchJson(route,"PUT",{...before,tasksData:[legacy,before.tasksData[1]]})).status,200);
   const legacyState = (await fetchJson(route)).body.state;
@@ -280,6 +293,17 @@ test("selected dates survive older writes, guarded moves have one atomic receipt
   assert.deepEqual(legacyState.tasksData[0].planningHistory.assignedDays,assignedDays);
   restoreProjectWorkspace(exportProjectWorkspace(pid), pid + "-copy");
   assert.deepEqual(loadProjectState(pid+"-copy").tasksData,loadProjectState(pid).tasksData);
+  const firstConflict="manual-move-"+crypto.randomUUID();
+  assert.equal((await fetchJson(route,"PATCH",{...patch,write:{...patch.write,changeId:firstConflict}})).status,409);
+  const retryId="manual-move-"+crypto.randomUUID();
+  const revision=(await fetchJson(route)).body.revision.projectRevision;
+  const retry={...patch,write:{changeId:retryId,replacesManualMoveId:firstConflict,baseProjectRevision:revision},
+    changes:{tasks:{upsert:[legacyState.tasksData[0]]}}};
+  assert.equal((await fetchJson(route,"PATCH",retry)).status,200);
+  assert.equal((await lookup(firstConflict)).body.outcome,"closed");
+  assert.equal((await lookup(retryId)).body.outcome,"saved");
+  assert.equal((await fetchJson(route,"PATCH",retry)).body.replayed,true);
+  assert.equal((await fetchJson(route,"PATCH",{...retry,write:{...retry.write,changeId:"manual-move-"+crypto.randomUUID()}})).body.code,"MANUAL_MOVE_CLOSED");
   const invalidId = "manual-move-" + crypto.randomUUID();
   const invalid = {...patch, write:{changeId:invalidId,baseProjectRevision:(await fetchJson(route)).body.revision.projectRevision},
     changes:{tasks:{upsert:[{...legacyState.tasksData[0],name:"must-rollback"}, {...legacyState.tasksData[1],

@@ -88,6 +88,7 @@ export const calculatePlannedResourceAllocationFromSnapshot = (
   const activeResources = snapshot.resources.filter((resource) => resource.isActive !== false);
 
   return calculatePlannedResourceAllocation({
+    preserveDatedHours: true,
     activeResources,
     tasks: snapshot.tasks,
     groups: snapshot.groups,
