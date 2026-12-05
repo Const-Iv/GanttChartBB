@@ -43967,4 +43967,125 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-04 10:35:25
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: b9eaf8041568d97223d93cba9c1a3537d69241ea
+- autocommit_applied: true
+- autocommit_sha: b9eaf8041568d97223d93cba9c1a3537d69241ea
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261204-095318-eeaf -->
+
+## Task 20261205-094156-7739 — Сохранение рабочего плана и перенос задач
+<!-- TASK:20261205-094156-7739 -->
+- Task ID: `20261205-094156-7739`
+- Title: Сохранение рабочего плана и перенос задач
+- Branch: `codex/20261205-094156-7739-hand-plan`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261130-111840-8129/gantt-bb-hand-plan`
+- Created At: 2026-12-05 09:41:56
+- Base Ref: `main`
+- Start SHA: `b9eaf8041568d97223d93cba9c1a3537d69241ea`
+
+### CYCLE_START — 2026-12-05 09:41:56
+- workspace_id: 20261130-111840-8129
+- previous_task_id: 20261130-111840-8129
+- cycle_number: 2
+- receipt_digest: 9bbdf0b7fce6afa85b3557f5fa18af903c308c0bc09dbbe98785811840b0f204
+- base_sha: b9eaf8041568d97223d93cba9c1a3537d69241ea
+
+### QA_ATTEMPT #1 — 2026-12-05 11:08:11
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-05 11:29:29
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/lib/taskConstraintPolicy.js, backend/src/projectAccess.js, backend/src/routes/state.js, backend/tests/contracts/project-access.test.mjs, backend/tests/contracts/task-work-persistence.test.mjs, src/app/_components/ManualMoveDialog.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/calculation/projectCalculation.ts, src/lib/gantt/manualMove.test.ts, src/lib/gantt/manualMove.ts, src/lib/gantt/taskConstraintViolation.test.ts, src/lib/gantt/taskConstraintViolation.ts, src/lib/gantt/useManualMove.ts, src/lib/perf/perf-critical.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/dates.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceAllocation.ts, src/lib/types.ts, tests/e2e/constraint-policy.flow.ts, tests/e2e/helpers.ts, tests/e2e/manual-move-performance.spec.ts, plans/2026-12-04-1408-planovye-daty-i-asap.md, plans/2026-12-04-1927-realizatsiya-rabochego-plana-i-perenosa.md, src/lib/gantt/manualMove.fullProject.test.ts, src/lib/gantt/manualMoveGraph.ts, src/lib/schedule/workingSchedule.ts, tests/e2e/working-plan-import.spec.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["сохранение","рабочего","плана","перенос","задач","taskconstraintpolicy","projectaccess","routes","state","contracts","projectaccesstest","taskworkpersistencetest","components","manualmovedialog","calculation","projectcalculation","gantt","manualmovetest","manualmove","taskconstraintviolationtest","taskconstraintviolation","usemanualmove","perfcriticaltest","schedule","calculateschedule","dates","plannedresourceloadsnapshot","recalculateproject","resourceallocation","types"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"рабочего"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"плана"}]}}
+
+### QA_ATTEMPT #2 — 2026-12-05 12:03:18
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-05 12:24:24
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: backend/src/db.js, backend/src/lib/taskConstraintPolicy.js, backend/src/projectAccess.js, backend/src/routes/state.js, backend/tests/contracts/project-access.test.mjs, backend/tests/contracts/task-work-persistence.test.mjs, src/app/_components/ManualMoveDialog.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/calculation/projectCalculation.ts, src/lib/gantt/manualMove.test.ts, src/lib/gantt/manualMove.ts, src/lib/gantt/taskConstraintViolation.test.ts, src/lib/gantt/taskConstraintViolation.ts, src/lib/gantt/useManualMove.ts, src/lib/perf/perf-critical.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/dates.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceAllocation.ts, src/lib/types.ts, tests/e2e/constraint-policy.flow.ts, tests/e2e/helpers.ts, tests/e2e/manual-move-performance.spec.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-12-04-1408-planovye-daty-i-asap.md, plans/2026-12-04-1927-realizatsiya-rabochego-plana-i-perenosa.md, src/lib/gantt/manualMove.fullProject.test.ts, src/lib/gantt/manualMoveGraph.ts, src/lib/schedule/workingSchedule.ts, tests/e2e/working-plan-import.spec.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["сохранение","рабочего","плана","перенос","задач","taskconstraintpolicy","projectaccess","routes","state","contracts","projectaccesstest","taskworkpersistencetest","components","manualmovedialog","calculation","projectcalculation","gantt","manualmovetest","manualmove","taskconstraintviolationtest","taskconstraintviolation","usemanualmove","perfcriticaltest","schedule","calculateschedule","dates","plannedresourceloadsnapshot","recalculateproject","resourceallocation","types"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"рабочего"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"плана"}]}}
+
+### QA_ATTEMPT #3 — 2026-12-05 12:36:50
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaInputDrift
+- failed_stages: qaInputDrift
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-12-05 12:38:09
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-05 12:59:22
+- status: PASS
+- head_sha: b9eaf8041568d97223d93cba9c1a3537d69241ea
+- qa_last_pass_at: 2026-12-05 12:59:22
+
+### PREVIEW_READY — 2026-12-05 12:59:23
+- source: qa_cycle
+- status: RUNNING
+- pid: 95106
+- frontend_url: http://127.0.0.1:3153/gant
+- backend_url: http://127.0.0.1:4153/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261205-094156-7739-hand-plan-dev-all.log
+- prepared_sha: b9eaf8041568d97223d93cba9c1a3537d69241ea
+
+### TRIZ_APPLIED — 2026-12-05 13:09:07
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Согласованные даты и часы отделены от прогноза по зависимостям. Варианты переноса рассчитываются до записи, выбранное изменение и исход попытки сохраняются атомарно. Проверено на полном экспорте и в двух вкладках.
+
+### QA_ATTEMPT #5 — 2026-12-05 13:10:58
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-05 13:11:01
+- qa_status: PASS
+- commit_sha: c6bb59fc370ddbec656d4b1c420551b0f5ce5119
+- commit_message: Ver. 7.35 feat: Сохранение рабочих дат и часов при открытии и переносе задач | билд прошел
+- changed_files: backend/src/db.js, backend/src/lib/taskConstraintPolicy.js, backend/src/projectAccess.js, backend/src/routes/state.js, backend/tests/contracts/project-access.test.mjs, backend/tests/contracts/task-work-persistence.test.mjs, plans/2026-12-04-1408-planovye-daty-i-asap.md, plans/2026-12-04-1927-realizatsiya-rabochego-plana-i-perenosa.md, src/app/_components/ManualMoveDialog.tsx, src/app/_components/ManualMoveOptionsDialog.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/calculation/projectCalculation.ts, src/lib/gantt/manualMove.fullProject.test.ts, src/lib/gantt/manualMove.test.ts, src/lib/gantt/manualMove.ts, src/lib/gantt/manualMoveGraph.ts, src/lib/gantt/taskConstraintViolation.test.ts, src/lib/gantt/taskConstraintViolation.ts, src/lib/gantt/useManualMove.ts, src/lib/perf/perf-critical.test.ts, src/lib/schedule/calculateSchedule.ts, src/lib/schedule/dates.ts, src/lib/schedule/plannedResourceLoadSnapshot.ts, src/lib/schedule/recalculateProject.ts, src/lib/schedule/resourceAllocation.ts, src/lib/schedule/workingSchedule.ts, src/lib/types.ts, tests/e2e/constraint-policy.flow.ts, tests/e2e/helpers.ts, tests/e2e/manual-move-performance.spec.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/working-plan-import.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-05 13:11:03
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261205-094156-7739-hand-plan
+- merge_commit_sha: 05c7d1c98049f014afd11bc15e6669d875b933bd
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261205-094156-7739 -->

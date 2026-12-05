@@ -2,6 +2,42 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-05 13:09:07 — TRIZ_APPLIED
+- Task ID: 20261205-094156-7739
+- Branch: codex/20261205-094156-7739-hand-plan
+- Title: Сохранение рабочего плана и перенос задач
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Согласованные даты и часы отделены от прогноза по зависимостям. Варианты переноса рассчитываются до записи, выбранное изменение и исход попытки сохраняются атомарно. Проверено на полном экспорте и в двух вкладках.
+- Details: {"applied_at":"2026-12-05 13:09:07"}
+
+## 2026-12-05 12:24:24 — TRIZ_TRIGGER
+- Task ID: 20261205-094156-7739
+- Branch: codex/20261205-094156-7739-hand-plan
+- Title: Сохранение рабочего плана и перенос задач
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["сохранение","рабочего","плана","перенос","задач","taskconstraintpolicy","projectaccess","routes","state","contracts","projectaccesstest","taskworkpersistencetest","components","manualmovedialog","calculation","projectcalculation","gantt","manualmovetest","manualmove","taskconstraintviolationtest","taskconstraintviolation","usemanualmove","perfcriticaltest","schedule","calculateschedule","dates","plannedresourceloadsnapshot","recalculateproject","resourceallocation","types"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"рабочего"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"плана"}]}}
+
+## 2026-12-05 11:29:29 — TRIZ_TRIGGER
+- Task ID: 20261205-094156-7739
+- Branch: codex/20261205-094156-7739-hand-plan
+- Title: Сохранение рабочего плана и перенос задач
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["сохранение","рабочего","плана","перенос","задач","taskconstraintpolicy","projectaccess","routes","state","contracts","projectaccesstest","taskworkpersistencetest","components","manualmovedialog","calculation","projectcalculation","gantt","manualmovetest","manualmove","taskconstraintviolationtest","taskconstraintviolation","usemanualmove","perfcriticaltest","schedule","calculateschedule","dates","plannedresourceloadsnapshot","recalculateproject","resourceallocation","types"],"matches":[{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"перенос"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"рабочего"},{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"задач"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"задач"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"плана"}]}}
+
+## 2026-12-05 — Сохранение согласованных дат и ручной перенос
+
+- Задача `20261205-094156-7739`, ветка `codex/20261205-094156-7739-hand-plan`.
+- Связь с предыдущей работой установлена по плану ручного переноса от 2 декабря. Затронуты Гант, сервер и общий расчёт проекта.
+- Одна и та же дата требовалась для двух разных результатов. Для договорённостей она должна сохраняться. Для прогноза она должна меняться при пересчёте зависимостей.
+- Применено разделение по назначению. Рабочие полосы и часы берутся из сохранённой расстановки. Расчёт прогноза получает свою проекцию. Их можно сверить в карточке. Для автоматически созданной задачи до выбора рабочего дня сохраняется автоматическое размещение.
+- Для переноса использован предварительный расчёт вариантов и одна запись с проверкой версии. Закрытие запоздавшего действия и смена его номера защищены одной транзакцией.
+- Исходное расхождение воспроизведено на копии полного файла, после исправления проверены все исполнительские строки, явные условия, 12 сочетаний вида связи и задержки, чтение состояния попытки и повторная загрузка.
+
 ## 2026-12-04 10:06:40 — TRIZ_TRIGGER
 - Task ID: 20261204-095318-eeaf
 - Branch: codex/20261204-095318-eeaf-ostanovka-colima-posle-lokalnoy-sborki
