@@ -43649,6 +43649,42 @@
 - receipt_digest: a38a125475d801d9ec38a42ccb64b047465c6eafd5d7c1d8e4b26ebb50a49e5d
 - base_sha: 2f63289ddfa6e2ac7a7f3ccecddc3d7f568ad0bd
 
+### TRIZ_APPLIED — 2026-12-21 10:27:21
+- status: applied
+- reasons: -
+- summary: Разделение по состоянию данных: принимаем старую сумму округлённых дневных записей при сохранении исходных дней, новые итоги сверяем по точным секундам. Проверено на данных копии MBA RUS, все 113 строк и 133407 секунд сохранены в изолированной базе.
+
+### TRIZ_TRIGGER — 2026-12-21 10:29:03
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/timeTrackerReviewProof.js, backend/tests/contracts/time-tracker-review-proof.test.mjs, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeTrackerReviewPlanner.test.ts, src/lib/import/timeTrackerReviewSource.ts, tsconfig.json
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["tracker","проверка","совместимости","общей","диагностикой","timetrackerreviewproof","contracts","timetrackerreviewprooftest","import","timedoctorimportplanner","timetrackerreviewplannertest","timetrackerreviewsource","tsconfig"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проверка"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"проверка"}]}}
+
+### QA_ATTEMPT #1 — 2026-12-21 10:29:03
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-21 10:29:07
+- qa_status: PASS
+- commit_sha: 057bd6e797bfa22da50a9ae593bc0af8e7d3b853
+- commit_message: Ver. 7.29 fix: Сохранять старые часы при округлении импорта Time Tracker | билд прошел
+- changed_files: backend/src/timeTrackerReviewProof.js, backend/tests/contracts/time-tracker-review-proof.test.mjs, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeTrackerReviewPlanner.test.ts, src/lib/import/timeTrackerReviewSource.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-21 10:29:08
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261118-185155-17e2-timetracker
+- merge_commit_sha: ecafa17a27beaa6696159b7c1eff4d32eb9be793
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261118-185155-17e2 -->
 
 ## Task 20261130-111840-8129 — hand plan
@@ -44088,4 +44124,62 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-05 13:12:55
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8708d0362a4c36fd7f0400cf2e177d188740a586
+- autocommit_applied: true
+- autocommit_sha: 8708d0362a4c36fd7f0400cf2e177d188740a586
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261205-094156-7739 -->
+
+## Task 20261211-170833-9b91 — Импорт большого workspace JSON
+<!-- TASK:20261211-170833-9b91 -->
+- Task ID: `20261211-170833-9b91`
+- Title: Импорт большого workspace JSON
+- Branch: `codex/20261211-170833-9b91-hand-plan`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261130-111840-8129/gantt-bb-hand-plan`
+- Created At: 2026-12-11 17:08:33
+- Base Ref: `main`
+- Start SHA: `8708d0362a4c36fd7f0400cf2e177d188740a586`
+
+### CYCLE_START — 2026-12-11 17:08:33
+- workspace_id: 20261130-111840-8129
+- previous_task_id: 20261205-094156-7739
+- cycle_number: 3
+- receipt_digest: d89f6fca75ba51a5237f20a2d819cb047c7f656ee4c95b7f6c8fb8d3e37d31a3
+- base_sha: 8708d0362a4c36fd7f0400cf2e177d188740a586
+
+### QA_ATTEMPT #1 — 2026-12-11 17:17:01
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-11 17:38:40
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, tests/e2e/pr-smoke.spec.ts, plans/2026-12-11-1708-workspace-import-413.md, tests/e2e/workspace-import.flow.ts
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["импорт","большого","workspace","apihttpmethodfallbacktest","prsmokespec","202612111708workspaceimport413","workspaceimportflow"],"matches":[{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"импорт"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"импорт"},{"source":"plans/2026-03-13-1745-workspace-persistence.md","token":"workspace"},{"source":"plans/2026-03-15-1331-systemic-bugfix-import-core.md","token":"импорт"},{"source":"plans/2026-03-15-1620-td-import-manual-override-search.md","token":"импорт"}]}}
+
+### QA_CHECKPOINT — 2026-12-11 17:38:40
+- status: PASS
+- head_sha: 8708d0362a4c36fd7f0400cf2e177d188740a586
+- qa_last_pass_at: 2026-12-11 17:38:40
+
+### PREVIEW_READY — 2026-12-11 17:38:41
+- source: qa_cycle
+- status: RUNNING
+- pid: 49263
+- frontend_url: http://127.0.0.1:3120/gant
+- backend_url: http://127.0.0.1:4120/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261211-170833-9b91-hand-plan-dev-all.log
+- prepared_sha: 8708d0362a4c36fd7f0400cf2e177d188740a586
+
+<!-- /TASK:20261211-170833-9b91 -->

@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-21 10:29:03 — TRIZ_TRIGGER
+- Task ID: 20261118-185155-17e2
+- Branch: codex/20261118-185155-17e2-timetracker
+- Title: Time Tracker: проверка совместимости с общей диагностикой
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from qa chunk attempt #1
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["tracker","проверка","совместимости","общей","диагностикой","timetrackerreviewproof","contracts","timetrackerreviewprooftest","import","timedoctorimportplanner","timetrackerreviewplannertest","timetrackerreviewsource","tsconfig"],"matches":[{"source":"plans/2026-02-19-1249-commit-rules-update.md","token":"проверка"},{"source":"plans/2026-02-19-1254-codex-first-rules.md","token":"проверка"},{"source":"plans/2026-02-19-1305-enterprise-agent-qa.md","token":"проверка"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"проверка"},{"source":"plans/2026-02-20-1502-unignore-docs-gitignore.md","token":"проверка"}]}}
+
+## 2026-12-21 10:27:21 — TRIZ_APPLIED
+- Task ID: 20261118-185155-17e2
+- Branch: codex/20261118-185155-17e2-timetracker
+- Title: Time Tracker: проверка совместимости с общей диагностикой
+- Status: applied
+- Reasons: -
+- Summary: Разделение по состоянию данных: принимаем старую сумму округлённых дневных записей при сохранении исходных дней, новые итоги сверяем по точным секундам. Проверено на данных копии MBA RUS, все 113 строк и 133407 секунд сохранены в изолированной базе.
+- Details: {"applied_at":"2026-12-21 10:27:21"}
+
 ## 2026-12-05 13:09:07 — TRIZ_APPLIED
 - Task ID: 20261205-094156-7739
 - Branch: codex/20261205-094156-7739-hand-plan
