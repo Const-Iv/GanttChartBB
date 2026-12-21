@@ -50,6 +50,7 @@ import {
   appendTimeTrackerReviewReferences,
   getTimeTrackerReviewCellHours,
   getTimeTrackerReviewAssignmentHours,
+  getTimeTrackerReviewAssignmentResidualHours,
   prepareTimeTrackerReviewBase,
   type TimeTrackerReviewSource,
   type TimeTrackerReviewRowIdentity,
@@ -2039,7 +2040,7 @@ const buildTargetEvaluation = (
 
   const existingDaily = targetAssignment?.actualDaily ? { ...targetAssignment.actualDaily } : {};
   const legacyUndatedHours = isTimeTracker && targetAssignment
-    ? Math.max(0, roundHoursValue(getAssignmentActualHoursValue(targetAssignment) - getTimeTrackerReviewAssignmentHours(targetAssignment)))
+    ? Math.max(0, getTimeTrackerReviewAssignmentResidualHours(targetAssignment))
     : getLegacyUndatedActualHours(targetAssignment, existingDaily);
   const legacyFallbackDateKey = legacyUndatedHours > 0 ? getLegacyUndatedFallbackDateKey(targetTask) : null;
   if (legacyFallbackDateKey) {

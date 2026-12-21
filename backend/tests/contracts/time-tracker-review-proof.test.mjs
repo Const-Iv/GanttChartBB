@@ -77,6 +77,34 @@ describe('versioned Time Tracker review proof (isolated fixtures)', () => {
     assert.equal(result.deltaHours, 0.8765);
     assert.equal(result.deltaAmount, 10.52);
   });
+  it('accepts a legacy sum of rounded days and still requires the exact new total', () => {
+    const before = base();
+    const oldDaily = { '2026-09-02': 0.48666667, '2026-09-03': 0.00027778 };
+    const oldProvenance = Object.fromEntries(Object.keys(oldDaily).map((date, index) => [
+      date, [{ source: 'time-doctor', sourceRowId: 'old-' + date, seconds: [1752, 1][index] }],
+    ]));
+    Object.assign(before.assignments[0], {
+      actualHours: 0.48694445, actualDaily: oldDaily, actualProvenance: oldProvenance,
+    });
+    const after = materialize(base());
+    const next = after.assignments[0];
+    next.actualDaily = { ...oldDaily, ...next.actualDaily };
+    next.actualProvenance = { ...oldProvenance, ...next.actualProvenance };
+    next.actualHours = 1.48694444;
+
+    const result = proof(before, after);
+    assert.equal(result.receiptSummary.deltaSeconds, 3600);
+    assert.equal(result.deltaAmount, 10);
+    const inconsistentBefore = clone(before);
+    inconsistentBefore.assignments[0].actualHours = 0.48694446;
+    rejected(() => proof(inconsistentBefore, after));
+    const misroundedAfter = clone(after);
+    misroundedAfter.assignments[0].actualHours = 1.48694445;
+    rejected(() => proof(before, misroundedAfter));
+    const changedOldDay = clone(after);
+    changedOldDay.assignments[0].actualDaily['2026-09-02'] += 0.00000001;
+    rejected(() => proof(before, changedOldDay));
+  });
   it('accounts explicit foreign replacement when own provenance is already identical', () => {
     const before = materialize(base());
     before.assignments[0].actualDaily[DAY] = before.assignments[0].actualHours = 3;

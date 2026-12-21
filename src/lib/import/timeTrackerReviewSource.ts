@@ -48,7 +48,7 @@ export function getTimeTrackerReviewCellHours(existingHours: number, existingRef
   return round((policy === "replace" ? 0 : residual) + round(trackerSeconds([...remaining.values()]) / 3600));
 }
 
-export const getTimeTrackerReviewAssignmentHours = (assignment: TaskAssignment): number => {
+const getAssignmentHoursTotals = (assignment: TaskAssignment) => {
   let explained = true;
   let seconds = 0;
   let dailyHours = 0;
@@ -63,7 +63,21 @@ export const getTimeTrackerReviewAssignmentHours = (assignment: TaskAssignment):
     dailyHours += hours;
   }
   if (!Number.isSafeInteger(seconds)) throw new Error("Фактические секунды назначения повреждены. Обновите проект перед импортом.");
-  return explained ? round(seconds / 3600) : round(dailyHours);
+  const roundedDailyHours = round(dailyHours);
+  return {
+    canonicalHours: explained ? round(seconds / 3600) : roundedDailyHours,
+    roundedDailyHours,
+  };
+};
+
+export const getTimeTrackerReviewAssignmentHours = (assignment: TaskAssignment): number =>
+  getAssignmentHoursTotals(assignment).canonicalHours;
+
+export const getTimeTrackerReviewAssignmentResidualHours = (assignment: TaskAssignment): number => {
+  const { canonicalHours, roundedDailyHours } = getAssignmentHoursTotals(assignment);
+  const storedHours = round(assignment.actualHours ?? canonicalHours);
+  // Older imports stored the sum of the individually rounded daily entries.
+  return storedHours === roundedDailyHours ? 0 : round(storedHours - canonicalHours);
 };
 
 type ReviewBase = Pick<TimeDoctorImportPreview, "assignmentsSnapshot" | "administrativeWorkloadFactsSnapshot"> &
@@ -93,8 +107,7 @@ export function prepareTimeTrackerReviewBase<T extends ReviewBase>(preview: T): 
       else delete next.actualProvenance![date];
     }
     if (!next) return assignment;
-    const previousDated = getTimeTrackerReviewAssignmentHours(assignment);
-    const undated = round((assignment.actualHours ?? previousDated) - previousDated);
+    const undated = getTimeTrackerReviewAssignmentResidualHours(assignment);
     next.actualHours = round(undated + getTimeTrackerReviewAssignmentHours(next));
     return next;
   });
