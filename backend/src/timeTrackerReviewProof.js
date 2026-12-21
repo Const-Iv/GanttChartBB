@@ -180,7 +180,10 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
     if (!next || !equal(omit(assignment, ["actualHours", "actualDaily", "actualProvenance", ...(choice?.currentResourceId ? ["units"] : [])]), omit(next, ["actualHours", "actualDaily", "actualProvenance", ...(choice?.currentResourceId ? ["units"] : [])]))) fail();
     if (unitsChanged && (!touchedTasks.has(assignment.taskId) || next.units !== (assignment.resourceId === choice.currentResourceId ? 100 : 0))) fail();
     if (affectedAssignments.has(key)) {
-      if (round(assignment.actualHours, 8) !== assignmentTotal(assignment) || round(next.actualHours, 8) !== assignmentTotal(next)) fail();
+      const previousHours = round(assignment.actualHours, 8);
+      // Older imports stored the sum of the individually rounded daily entries.
+      const previousDailySum = round(Object.values(assignment.actualDaily || {}).reduce((sum, hours) => sum + hours, 0), 8);
+      if ((previousHours !== assignmentTotal(assignment) && previousHours !== previousDailySum) || round(next.actualHours, 8) !== assignmentTotal(next)) fail();
     } else if (!equal(omit(assignment, ["units"]), omit(next, ["units"]))) fail();
   }
   for (const [key, assignment] of after.assignments) if (!before.assignments.has(key)) {

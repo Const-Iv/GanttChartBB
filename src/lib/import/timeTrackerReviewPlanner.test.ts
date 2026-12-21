@@ -307,6 +307,28 @@ describe("Time Tracker with the shared import planner", () => {
     expect(assessments[2].mergedActualHours).toBe(0.0025);
   });
 
+  it("preserves old Time Doctor days when their rounded sum differs from exact seconds", () => {
+    const state = domain();
+    const oldDay = "2026-09-02";
+    const otherDay = "2026-09-03";
+    state.tasks[0].startDate = new Date(`${oldDay}T12:00:00Z`);
+    const actualDaily = { [oldDay]: 0.48666667, [otherDay]: 0.00027778 };
+    state.assignments[0] = {
+      ...state.assignments[0],
+      actualHours: 0.48694445,
+      actualDaily,
+      actualProvenance: {
+        [oldDay]: [manualRef(1752)],
+        [otherDay]: [{ ...manualRef(1), sourceRowId: "td-other-day" }],
+      },
+    };
+    const preview = review(report([row(874)]), state);
+    const assessment = assessTimeDoctorDecision(preview.decisions[0], preview);
+    expect(assessment.legacyUndatedHours).toBe(0);
+    expect(assessment.mergedDaily).toEqual({ ...actualDaily, [DAY]: 0.24277778 });
+    expect(assessment.mergedActualHours).toBe(0.72972222);
+  });
+
   it.each(["regular", "administrative"])("preserves a foreign Time Tracker reference during %s replacement", kind => {
     const taskName = kind === "administrative" ? "Daily" : "Разработка";
     const state = imported(report([row(1, { taskName }), row(2, { taskId: "protected", taskName })]));
