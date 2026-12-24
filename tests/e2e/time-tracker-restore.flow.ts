@@ -1,3 +1,4 @@
+import { acceptCorrections, applyReview } from "./hours-review";
 import { expect, test, type Page } from "@playwright/test";
 import { openQaWorkspaceRoute, withQaWorkspaceViaApi } from "./helpers";
 
@@ -21,11 +22,13 @@ const chooseReport = async (page: Page) => {
   await expect(page.getByRole("heading", { name: "Импорт Time Tracker", exact: true })).toBeVisible();
 };
 const finish = async (page: Page) => {
+    await acceptCorrections(page);
   const confirm = page.getByRole("button", { name: "Подтвердить задачи", exact: true });
   await expect(confirm).toBeEnabled();
   await confirm.click();
   const completed = page.getByRole("button", { name: "Подтвердить", exact: true });
   if (await completed.isVisible()) await completed.click();
+    await applyReview(page);
   await expect(page.getByRole("heading", { name: "Импорт Time Tracker", exact: true })).toBeHidden({ timeout: 60_000 });
   await expect(page.getByTestId("workspace-save-status-label")).toHaveText("Сохранено", { timeout: 60_000 });
 };
@@ -182,6 +185,22 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     expect((await read()).importHistory).toEqual(first.importHistory);
     seconds = 1801;
     await chooseReport(page);
+    await expect(page.getByRole("button",{name:"Подтвердить задачи",exact:true})).toBeDisabled();
+    await acceptCorrections(page);
+    await page.getByRole("button",{name:/^Внимание ·/}).click();
+    await page.getByLabel("Ставка в час").fill("15");
+    await page.getByRole("button", { name: "Дата начала ставки" }).click();
+    const day = page.locator('[data-calendar-day-key="' + date + '"]');
+    await day.click();
+    await expect(day).toBeHidden();
+    await page.getByRole("button",{name:"Подтвердить задачи",exact:true}).click();
+    const previewResult=page.getByTestId("hours-import-result");
+    await expect(previewResult).toContainText("Ставки");
+    expect((await read()).resourceRates).toEqual(first.resourceRates);
+    await page.getByRole("button",{name:"Назад",exact:true}).click();
+    await page.getByRole("button",{name:/^Внимание ·/}).click();
+    await page.getByRole("button",{name:"Вернуть ставку"}).click();
+    await page.getByRole("button",{name:/^Внимание ·/}).click();
     await finish(page);
     expect(total(await read())).toBe(1801);
     seconds = 0;
@@ -205,6 +224,7 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     await chooseReport(page);
     await expect(page.getByRole("button", { name: "Подтвердить задачи", exact: true })).toBeDisabled();
     await page.getByTestId("time-doctor-import-decision-row").getByRole("button", { name: "Проверить", exact: true }).click();
+    await expect(page.getByTestId("time-doctor-import-decision-details")).toBeVisible();
     await page.locator("select").filter({ has: page.locator('option[value="sum"]') }).selectOption("sum");
     await finish(page);
     expect(total(await read())).toBe(10800);
@@ -228,6 +248,7 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.locator("select").filter({ has: page.locator('option[value="keep-done"]') }).selectOption("keep-done");
     await page.getByRole("button", { name: "Подтвердить", exact: true }).click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Tracker", exact: true })).toBeHidden({ timeout: 60_000 });
     expect((await read()).tasksData[0].status).toBe("done");
     expect(total(await read())).toBe(2700);
@@ -245,9 +266,11 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: "tmp/time-tracker-restore/staff-390.png" });
     await page.setViewportSize({ width: 1440, height: 1000 });
+    await acceptCorrections(page);
     await page.getByRole("button", { name: "Подтвердить сотрудников", exact: true }).click();
     // A vanished previous row may also require the unchanged completed-task decision screen.
     if (await page.getByRole("button", { name: "Подтвердить", exact: true }).isVisible()) await page.getByRole("button", { name: "Подтвердить", exact: true }).click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Tracker", exact: true })).toBeHidden({ timeout: 60_000 });
     expect((await read()).resources).toHaveLength(2);
     expect(total(await read())).toBe(2700);
@@ -303,15 +326,16 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
       if (route.request().method() === "PATCH") writeRequests++;
       return route.fulfill({ status: 503, json: { error: "QA injected unavailable" } });
     });
-    const confirm = page.getByRole("button", { name: "Подтвердить задачи", exact: true });
-    await confirm.click();
-    await expect(page.getByTestId("project-import-mutation-error")).toContainText("Результат сохранения не подтверждён", { timeout: 30_000 });
-    await expect(confirm).toBeEnabled();
+    await acceptCorrections(page);
+    await page.getByRole("button", { name: "Подтвердить задачи", exact: true }).click();
+    await page.getByRole("button", { name: "Применить импорт", exact: true }).click();
+    await expect(page.getByTestId("project-import-mutation-error")).toContainText("Сверка не подтверждена", { timeout: 30_000 });
+    const verify = page.getByRole("button", { name: "Повторить сверку" });
+    await expect(verify).toBeEnabled();
     expect(writeRequests).toBe(1);
-    await confirm.click();
-    await expect(confirm).toBeEnabled();
+    await verify.click();
+    await expect(verify).toBeEnabled();
     expect(writeRequests).toBe(1);
     await page.unroute(matchState);
-    await page.getByRole("button", { name: "Отменить", exact: true }).click();
   });
 });

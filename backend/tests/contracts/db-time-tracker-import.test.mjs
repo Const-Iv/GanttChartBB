@@ -46,6 +46,79 @@ before(() => initDb());
 after(() => fs.rmSync(qaDir, { recursive: true, force: true }));
 
 describe("Time Tracker persisted transition proof", () => {
+  it("keeps drafts scoped to owner, project and report without touching revisions", () => {
+    const { personalHoursDrafts } = require("../../src/db");
+    const project=setup();
+    const before=getProjectStateMetadata(project);
+    const key="time-doctor-"+"a".repeat(64);
+    const draft={version:1,id:key,fileName:"review.csv",sourceHash:"a".repeat(64),decisions:[]};
+    personalHoursDrafts(project,"owner",key,"save",draft);
+    assert.deepEqual(personalHoursDrafts(project,"owner",key,"get"),draft);
+    assert.deepEqual(personalHoursDrafts(project,"viewer",key,"list"),[]);
+    assert.equal(personalHoursDrafts(setup(),"owner",key,"get"),null);
+    assert.throws(()=>personalHoursDrafts(project,"owner",key,"save",{...draft,token:"test"}));
+    personalHoursDrafts(project,"owner",key,"save",{...draft,pending:{entryId:"entry",revision:2,signature:"b".repeat(64)}});
+    assert.throws(()=>personalHoursDrafts(project,"owner",key,"save",draft));
+    personalHoursDrafts(project,"owner",key,"save",{...draft,rejectedEntryId:"entry"});
+    personalHoursDrafts(project,"viewer",key,"clear");
+    assert.equal(personalHoursDrafts(project,"owner",key,"list").length,1);
+    personalHoursDrafts(project,"owner",key,"clear");
+    assert.deepEqual(personalHoursDrafts(project,"owner",key,"list"),[]);
+    assert.deepEqual(getProjectStateMetadata(project),before);
+  });
+  it("previews the actual transaction and rejects drift before committing", () => {
+    const { previewHoursImport } = require("../../src/db");
+    const id = setup();
+    const { payload } = prepare(id);
+    const before = loadProjectState(id);
+    const review = previewHoursImport(payload, id);
+    assert.equal(review.after.tasksData[0].status, "in-progress");
+    assert.deepEqual(loadProjectState(id), before);
+    payload.importOperation.reviewDigest = "wrong";
+    assert.throws(() => applyProjectChanges(payload, id), { code: "IMPORT_REVIEW_CHANGED" });
+    assert.deepEqual(loadProjectState(id), before);
+    assert.equal(previewHoursImport(payload, id).digest, review.digest);
+    payload.importOperation.reviewDigest = review.digest;
+    assert.equal(applyProjectChanges(payload, id).projectRevision, review.revision);
+    const saved = loadProjectState(id);
+    review.after.importHistory[0].importedAt = saved.importHistory[0].importedAt;
+    assert.deepEqual(saved, review.after);
+    assert.equal(applyProjectChanges(payload, id).replayed, true);
+  });
+
+  for (const kind of ["time-doctor","time-tracker"]) it("guards "+kind+" against concurrent edits, lost response and rollback drift",()=>{
+    const { previewHoursImport }=require("../../src/db");
+    const id=setup();
+    const makePayload=()=>{
+      const {payload}=prepare(id);
+      payload.write.changeId="reviewed-"+randomUUID();
+      if(kind==="time-doctor"){
+        const receipt={sourceRowId:"td:row-2",rowNumber:2,taskId:"task-1",resourceId:"resource-1",dateKey:DAY,seconds:60,status:"applied",operation:"append"};
+        const row=payload.changes.assignments.upsert[0];
+        row.actualProvenance={[DAY]:[{source:"time-doctor",sourceRowId:receipt.sourceRowId,sourceHash:"td",batchId:"td",seconds:60,operation:"append",importedAt:"2026-08-03T10:00:00.000Z",sourceFileName:"report.csv"}]};
+        payload.importOperation={type:"apply",kind,entry:{...payload.importOperation.entry,kind,sourceHash:"td",rowReceipts:[receipt],receiptSummary:{sourceRowCount:1,appliedRowCount:1,duplicateRowCount:0,excludedRowCount:0,blockedRowCount:0,conflictRowCount:0,sourceSeconds:60,appliedSeconds:60,parity:"verified"}},rowReceipts:[receipt]};
+      }
+      return payload;
+    };
+    const stale=makePayload();
+    stale.importOperation.reviewDigest=previewHoursImport(stale,id).digest;
+    saveProjectState({...loadProjectState(id),projectName:"Edited"},id);
+    const before=loadProjectState(id);
+    assert.throws(()=>applyProjectChanges(stale,id),{code:"PROJECT_REVISION_CONFLICT"});
+    assert.deepEqual(loadProjectState(id),before);
+    const fresh=makePayload();
+    const approved=previewHoursImport(fresh,id);
+    fresh.importOperation.reviewDigest=approved.digest;
+    applyProjectChanges(fresh,id);
+    const saved=loadProjectState(id);
+    approved.after.importHistory[0].importedAt=saved.importHistory[0].importedAt;
+    assert.deepEqual(saved,approved.after);
+    assert.equal(saved.importHistory.length,1);
+    applyProjectChanges({write:{changeId:randomUUID(),baseProjectRevision:approved.revision},project:fresh.project,changes:{},
+      importOperation:{type:"rollback",importId:fresh.importOperation.entry.id}},id);
+    assert.deepEqual(loadProjectState(id).assignments,before.assignments);
+    assert.deepEqual(loadProjectState(id).tasksData,before.tasksData);
+  });
   for (const variant of ["implicit", "explicit", "already-started"]) it(`restores the pre-import task status on first-fact rollback: ${variant}`, () => {
     const id = setup();
     if (variant === "already-started") {

@@ -4,6 +4,8 @@ const crypto = require("crypto");
 const { projectVisibleSections } = require("../projectAccess");
 const {
   applyProjectChanges,
+  previewHoursImport,
+  personalHoursDrafts,
   readManualMoveOutcome,
   closeManualMove,
   exportProjectWorkspace,
@@ -24,6 +26,7 @@ const PROJECT_WRITE_CONFLICT_CODES = new Set([
   "PROJECT_REVISION_CONFLICT",
   "VIEW_REVISION_CONFLICT",
   "IMPORT_NOT_LATEST",
+  "IMPORT_REVIEW_CHANGED",
   "IMPORT_ROLLBACK_UNAVAILABLE",
   "IMPORT_ROLLBACK_CONFLICT",
   "IMPORT_HISTORY_PROTECTED",
@@ -321,6 +324,31 @@ router.post("/manual-move/:id/close", (req,res) => {
     res.set("Cache-Control", "no-store").json({outcome:closeManualMove(req.query.projectId, req.auth?.username, req.params.id)});
   } catch (error) {
     res.status(getProjectWriteErrorStatus(error)).json({error:error.message,code:error.code});
+  }
+});
+
+const hoursDraft = action => (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const draft = personalHoursDrafts(req.query.projectId, req.auth?.username, req.params.key, action, req.body);
+    if (!draft) return res.status(404).json({ error: "Черновик отсутствует." });
+    res.json(draft);
+  } catch {
+    res.status(400).json({ error: "Не удалось обработать личный черновик." });
+  }
+};
+router.get("/hours-drafts", hoursDraft("list"));
+router.get("/hours-drafts/:key", hoursDraft("get"));
+router.put("/hours-drafts/:key", hoursDraft("save"));
+router.delete("/hours-drafts/:key", hoursDraft("clear"));
+
+router.post("/import-review", (req, res) => {
+  try {
+    res.set("Cache-Control", "no-store").json(previewHoursImport(req.body, req.query.projectId, req.auth?.username));
+  } catch (error) {
+    const status = getProjectWriteErrorStatus(error);
+    res.status(status).json({ code: error.code || "IMPORT_PREVIEW_FAILED",
+      error: status === 500 ? "Не удалось проверить импорт. Проект не изменён." : error.message });
   }
 });
 

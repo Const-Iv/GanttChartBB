@@ -66,6 +66,31 @@ describe('versioned Time Tracker review proof (isolated fixtures)', () => {
     entry.receiptSummary.timeTrackerReview.cellDecisions[0].policy = policy === 'sum' ? 'replace' : 'sum';
     rejected(() => validateTimeTrackerImportTransition({ entry, beforeState: before, afterState: after }));
   });
+  it('requires exact team membership, shares and retained personal facts', () => {
+    const before=base();
+    before.resources.push({...before.resources[0],id:'other'});
+    before.assignments.push({taskId:'task',resourceId:'other',units:100,actualHours:1,actualDaily:{'2026-11-09':1}});
+    before.tasksData[0].assignedResources.push('other');
+    const next=materialize(before);
+    next.assignments.forEach(row=>{row.units=50;});
+    const extra={taskDecisions:[{taskId:'task',action:'hours-only',currentResourceIds:['resource','other']}]};
+    assert.equal(proof(before,next,extra).deltaAmount,10);
+    rejected(()=>proof(before,next));
+    next.assignments[1].units=0;
+    rejected(()=>proof(before,next,extra));
+    extra.taskDecisions[0].currentResourceIds=['resource','resource'];
+    rejected(()=>proof(before,next,extra));
+  });
+  it('prices other days affected by an approved dated rate and rejects an undeclared rate', () => {
+    const before=base();
+    before.assignments[0].actualDaily={'2026-11-09':2};
+    before.assignments[0].actualHours=2;
+    const after=materialize(before);
+    after.resourceRates=[{id:'rate',resourceId:'resource',effectiveDate:'2026-11-08',hourlyRate:15}];
+    const result=proof(before,after,{resourceDecisions:[{resourceId:'resource',rates:after.resourceRates}]});
+    assert.equal(result.deltaAmount,25);
+    rejected(()=>proof(before,after));
+  });
   it('supports fractional manual residual and exact dated rates', () => {
     const before = withForeign(base());
     before.assignments[0].actualHours = before.assignments[0].actualDaily[DAY] = 0.12345678;

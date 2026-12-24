@@ -6,7 +6,7 @@ import type { TimeTrackerDomainState, TimeTrackerReceipt, TimeTrackerReceiptSumm
 import type { TimeDoctorCompletedConflict, TimeDoctorImportPreview } from "./timeDoctorImportPlanner";
 
 type CellDecision = { taskId: string | null; resourceId: string; dateKey: string; category?: AdministrativeWorkloadCategory; policy: "sum" | "replace" };
-type TaskDecision = { taskId: string; action: "hours-only" | "mark-done" | "reopen" | "keep-done"; adjustActualWindow?: boolean; currentResourceId?: string };
+type TaskDecision = { taskId: string; action: "hours-only" | "mark-done" | "reopen" | "keep-done"; adjustActualWindow?: boolean; currentResourceIds?: string[]; currentResourceId?: string };
 type SourceLocation = Omit<CellDecision, "policy">;
 export type TimeTrackerReviewProof = {
   rowReceipts: TimeTrackerReceipt[] & NonNullable<ProjectImportHistoryEntry["rowReceipts"]>;
@@ -22,6 +22,7 @@ type Input = {
   after: TimeTrackerDomainState;
   resourceIdMap: Map<string, string>;
   completedConflicts: TimeDoctorCompletedConflict[];
+  teams?: Map<string, string[]>;
   currentResourceIdByTaskId: Map<string, string>;
   explicitLifecycleTaskIds: Set<string>;
 };
@@ -37,7 +38,7 @@ const sourceLocations = (domain: TimeTrackerDomainState) => {
   return locations;
 };
 
-export function buildTimeTrackerReviewProof({ preview, before, after, resourceIdMap, completedConflicts, currentResourceIdByTaskId, explicitLifecycleTaskIds }: Input): TimeTrackerReviewProof {
+export function buildTimeTrackerReviewProof({ preview, before, after, resourceIdMap, completedConflicts, teams, currentResourceIdByTaskId, explicitLifecycleTaskIds }: Input): TimeTrackerReviewProof {
   const report = (preview as TimeDoctorImportPreview & { timeTracker?: { report: TimeTrackerReport } }).timeTracker?.report;
   if (!report) throw invalid();
   const oldLocations = sourceLocations(before);
@@ -78,13 +79,18 @@ export function buildTimeTrackerReviewProof({ preview, before, after, resourceId
   const taskDecisions = [...taskActions].map(([taskId, action]): TaskDecision => ({
     taskId, action,
     ...(explicitLifecycleTaskIds.has(taskId) ? { adjustActualWindow: true } : {}),
-    ...(currentResourceIdByTaskId.has(taskId) ? { currentResourceId: currentResourceIdByTaskId.get(taskId)! } : {}),
+    ...(teams?.has(taskId) ? { currentResourceIds: teams.get(taskId) } : currentResourceIdByTaskId.has(taskId) ? { currentResourceId: currentResourceIdByTaskId.get(taskId)! } : {}),
   }));
   const oldResources = new Map(before.resources.map(resource => [resource.id, resource]));
-  const resourceDecisions = after.resources.filter(resource => {
+  const oldRates = new Map(before.resourceRates.map(rate => [rate.id, rate]));
+  const changedRates = after.resourceRates.filter(rate => JSON.stringify(oldRates.get(rate.id)) !== JSON.stringify(rate));
+  const resourceDecisions = after.resources.flatMap(resource => {
     const previous = oldResources.get(resource.id);
-    return previous && (previous.nickname !== resource.nickname || JSON.stringify(previous.aliases ?? []) !== JSON.stringify(resource.aliases ?? []));
-  }).map(resource => ({ resourceId: resource.id }));
+    if (!previous) return [];
+    const rates = changedRates.filter(rate => rate.resourceId === resource.id);
+    return rates.length || previous.nickname !== resource.nickname || JSON.stringify(previous.aliases ?? []) !== JSON.stringify(resource.aliases ?? [])
+      ? [{ resourceId: resource.id, ...(rates.length ? { rates } : {}) }] : [];
+  });
   const build = reviewCore.buildTimeTrackerReviewProof as unknown as (input: {
     report: TimeTrackerReport; beforeState: unknown; afterState: unknown; includedSourceRowIds: string[];
     cellDecisions: CellDecision[]; taskDecisions: TaskDecision[]; resourceDecisions: Array<{ resourceId: string }>;

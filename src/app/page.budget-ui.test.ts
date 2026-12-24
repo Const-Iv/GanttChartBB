@@ -124,7 +124,20 @@ describe("Budget tab UI contracts", () => {
     const paymentBlock = source.slice(paymentStart, paymentEnd);
     const transactionBlock = source.slice(transactionStart, transactionEnd);
 
-    expect(tdBlock).toContain("await commitProjectImportTransaction(changes");
+    const applyStart = source.indexOf("const applyReviewedHoursImport = useCallback");
+    const applyEnd = source.indexOf("const commitProjectResourceOperation", applyStart);
+    const applyBlock = source.slice(applyStart, applyEnd);
+    expect(tdBlock).toContain("await previewHoursImport(");
+    expect(tdBlock).toContain("setHoursProposal({ ...review, changes, entry: historyEntry, changeId, expectedRevision: hoursRevision })");
+    const confirmation = tdBlock.slice(tdBlock.indexOf("const confirmHoursReview = async"));
+    expect(confirmation).toContain("await applyReviewedHoursImport(hoursProposal)");
+    expect(confirmation.indexOf("setTimeDoctorPreview(null)")).toBeGreaterThan(confirmation.indexOf("await applyReviewedHoursImport(hoursProposal)"));
+    expect(applyBlock).toContain("await commitProjectImportTransaction(input.changes");
+    expect(applyBlock).toContain("reviewDigest: input.digest");
+    expect(applyBlock).toContain("input.changeId, input.expectedRevision");
+    expect(applyBlock).toContain("matchesHoursReview(input, loaded.state, loaded.revision.projectRevision)");
+    expect(applyBlock).not.toContain("updateWorkspaceDomain(previous");
+    expect(transactionBlock).toContain("await loadProjectState(projectId)");
     expect(tdBlock).not.toContain("updateWorkspaceDomain(previous");
     expect(paymentBlock).toContain("await commitProjectImportTransaction");
     expect(paymentBlock).not.toContain("updateWorkspaceDomain(previous");

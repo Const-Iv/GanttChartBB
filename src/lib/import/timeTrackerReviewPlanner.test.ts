@@ -1,3 +1,5 @@
+import { assignTeams, emptyAnswers, reviewIssues, matchesHoursReview, type HoursProposal } from "./hoursReview";
+import { hoursDraft, restoreAnswers } from "./hoursDraft";
 import { describe, expect, it } from "vitest";
 import type { TimeTrackerReport, TimeTrackerRow } from "@/lib/timeTrackerConnection";
 import type { ActualWorkSourceRef, AdministrativeWorkloadFact } from "@/lib/types";
@@ -41,6 +43,61 @@ const summary = (preview: ReturnType<typeof review>) => buildTimeDoctorImportEff
 const manualRef = (seconds: number): ActualWorkSourceRef => ({ source: "time-doctor", sourceFileName: "previous.csv", sourceHash: "td-hash", sourceRowId: "td-row", batchId: "td-batch", importedAt: "2026-11-10T10:00:00Z", operation: "append", seconds });
 
 describe("Time Tracker with the shared import planner", () => {
+  it("uses the previous rate for withdrawals and the new rate for the corrected time",()=>{
+    const p=review(report([row(1800)]),imported());
+    const amount=buildTimeDoctorImportEffectSummary({preview:p,resources:p.resourcesSnapshot,originalRates:[],
+      resourceRates:[{id:"rate",resourceId:"resource",effectiveDate:new Date(DAY+"T12:00:00Z"),hourlyRate:90}]});
+    expect(amount.existingAmount).toBe(60);
+    expect(amount.resultingAmount).toBe(45);
+    expect(amount.totalAmount).toBe(-15);
+  });
+  it("detects reductions and removals and keeps excluded contributions intact",()=>{
+    const state=imported();
+    for(const incoming of [report([]),report([row(1801)])]){
+      const p=review(incoming,state);
+      const result=reviewIssues(p,emptyAnswers(),[],new Map(),new Set());
+      expect(result.blocked).toBe(true);
+      expect(result.cuts.get(p.decisions[0].id)).toBe(3600-incoming.countedSeconds);
+      p.decisions[0].include=false;
+      expect(reviewIssues(p,emptyAnswers(),[],new Map(),new Set()).blocked).toBe(false);
+      expect(prepareTimeTrackerReviewBase(p).assignmentsSnapshot).toEqual(p.assignmentsSnapshot);
+    }
+  });
+  it("separates the planned team from source authors, resolves aliases and permits explicit zero",()=>{
+    const p=review(report([row(),row(600,{memberId:"other",memberName:"Another Member"})]));
+    p.decisions.forEach(d=>{d.selectedTargetTaskId="task";d.include=true;});
+    const a=emptyAnswers();
+    const issues=()=>reviewIssues(p,a,[],new Map(),new Set());
+    expect(issues().questions.has("task")).toBe(true);
+    a.teams.task=["resource"];
+    expect(issues().blocked).toBe(true);
+    a.zero.push(p.newResources[0].id);
+    expect(issues().blocked).toBe(false);
+    p.newResources[0].matchedResourceId="resource";
+    expect(issues().members.get("task")?.size).toBe(1);
+    const assignments=["a","b","c","historical"].map(resourceId=>({taskId:"task",resourceId,units:100,actualHours:2}));
+    const result=assignTeams(p.tasksSnapshot,assignments,new Map([["task",["a","b","c"]]]));
+    expect(result.assignments.map(a=>a.units)).toEqual([34,33,33,0]);
+    expect(result.assignments.map(a=>a.actualHours)).toEqual([2,2,2,2]);
+  });
+  it("invalidates answers after rate or task changes without dropping unrelated answers",()=>{
+    const p=review();
+    const draft=hoursDraft(p,1,emptyAnswers(),"tasks",new Set([p.decisions[0].id]),{},[],null);
+    expect(restoreAnswers(review(),draft,[]).pinned.size).toBe(1);
+    const changed=domain();
+    changed.resources[0].hourlyRate=12;
+    expect(restoreAnswers(review(report(),changed),draft,[]).invalidated).toBe(1);
+  });
+  it("fails independent readback on any field even when totals and revision agree",()=>{
+    const after={tasksData:domain().tasks,importHistory:[{id:"entry",appliedRevision:2,importedAt:new Date()}]};
+    const proposal={revision:2,after,entry:{id:"entry"}} as unknown as HoursProposal;
+    const saved=structuredClone(proposal.after);
+    saved.importHistory![0].importedAt=new Date(1);
+    expect(matchesHoursReview(proposal,saved,2)).toBe(true);
+    expect(matchesHoursReview(proposal,saved,3)).toBe(false);
+    saved.tasksData[0].duration++;
+    expect(matchesHoursReview(proposal,saved,2)).toBe(false);
+  });
   it("keeps equal employee names and equal task names distinct by external identity", () => {
     const state = { ...domain(), tasks: [], assignments: [], resources: [] };
     const preview = review(report([row(), row(3600, { memberId: "another-member" }), row(3600, { taskId: "another-task" })]), state);
