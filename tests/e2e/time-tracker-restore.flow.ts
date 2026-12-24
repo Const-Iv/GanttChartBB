@@ -43,6 +43,7 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     if (message.type() === "error" && !expectedKeyFailure) errors.push(message.text());
   });
   let seconds = 3601;
+  let detailedReport = false;
   let memberName = "Polina Efremova";
   let memberId = "member";
   let taskName = "6.1.1 Проверка видео";
@@ -94,8 +95,13 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     const days = threeAdminTasks ? [date, date, date] : extraDay ? [date, "2026-11-15"] : [date];
     const rows = seconds ? days.map((day, index) => {
       const start = Date.parse(day + "T09:00:00Z") / 1000;
+      const segments = detailedReport ? Array.from({ length: seconds }, (_, offset) => ({
+        id: "detail-" + offset, sourceId: "tracker-" + "a".repeat(270) + offset,
+        startSec: start + offset, endSec: start + offset + 1, originalStartSec: start + offset,
+        originalEndSec: start + offset + 1, seconds: 1, timeSource: "tracked", platformOrigin: "macos",
+      })) : null;
       return { projectId: "project", projectName: "mini MBA Uzbekistan", memberId, memberName, memberEmail: "polina@example.test", taskId: threeAdminTasks && index ? `external-task-${index}` : "external-task", taskName, date: day, seconds,
-        sources: [{ id: threeAdminTasks && index ? `segment-${index}` : day === date ? "segment" : "segment-15", sourceId: "source", startSec: start, endSec: start + seconds, originalStartSec: start, originalEndSec: start + seconds, seconds, timeSource: "tracked", platformOrigin: "macos" }] };
+        sources: segments ?? [{ id: threeAdminTasks && index ? `segment-${index}` : day === date ? "segment" : "segment-15", sourceId: "source", startSec: start, endSec: start + seconds, originalStartSec: start, originalEndSec: start + seconds, seconds, timeSource: "tracked", platformOrigin: "macos" }] };
     }).filter(row => row.date >= input.from && row.date <= input.to) : [];
     return route.fulfill({ json: { source: "time-tracker", companyId: "company", companyTimezone: "UTC", projectId: "project", projectName: "mini MBA Uzbekistan", from: input.from, to: input.to, countedSeconds: rows.reduce((total, row) => total + row.seconds, 0), complete: true, rows }, headers });
   });
@@ -183,6 +189,22 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("0:00");
     await page.getByRole("button", { name: "Отменить", exact: true }).click();
     expect((await read()).importHistory).toEqual(first.importHistory);
+    // Reopening an already imported period also stores the previous source in the draft.
+    detailedReport = true;
+    const savedDraft = page.waitForResponse(response => response.url().includes("/api/state/hours-drafts/") &&
+      response.request().method() === "PUT" && response.request().headers()["content-encoding"] === "gzip");
+    await chooseReport(page);
+    const saved = await savedDraft;
+    expect(saved.ok()).toBe(true);
+    expect(saved.request().postDataBuffer()!.byteLength).toBeLessThan(1024 * 1024);
+    const draftUrl = new URL(saved.url());
+    expect(draftUrl.searchParams.get("projectId")).toBe(workspace.projectId);
+    const storedDraft = await (await request.get(saved.url())).json();
+    expect(JSON.stringify(storedDraft).length).toBeGreaterThan(1_634_954);
+    expect(storedDraft.report.rows[0].sources).toHaveLength(seconds);
+    await page.getByRole("button", { name: "Отменить", exact: true }).click();
+    detailedReport = false;
+    expect((await read()).importHistory).toEqual(first.importHistory);
     seconds = 1801;
     await chooseReport(page);
     await expect(page.getByRole("button",{name:"Подтвердить задачи",exact:true})).toBeDisabled();
@@ -196,11 +218,37 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     await page.getByRole("button",{name:"Подтвердить задачи",exact:true}).click();
     const previewResult=page.getByTestId("hours-import-result");
     await expect(previewResult).toContainText("Ставки");
+    await expect(previewResult).toContainText("Сотрудники");
     expect((await read()).resourceRates).toEqual(first.resourceRates);
+    expect((await read()).resources).toEqual(first.resources);
     await page.getByRole("button",{name:"Назад",exact:true}).click();
     await page.getByRole("button",{name:/^Внимание ·/}).click();
     await page.getByRole("button",{name:"Вернуть ставку"}).click();
-    await page.getByRole("button",{name:/^Внимание ·/}).click();
+    await page.getByLabel("Ставка в час").fill("15");
+    await page.getByRole("button", { name: "Дата начала ставки" }).click();
+    await day.click();
+    const snapshot = async () => (await request.get(stateUrl)).json();
+    const beforeRate = await snapshot();
+    await finish(page);
+    const applied = await snapshot();
+    expect(applied.revision.projectRevision).toBe(beforeRate.revision.projectRevision + 1);
+    expect(applied.state.resources[0].hourlyRate).toBe(15);
+    expect(applied.state.resourceRates).toMatchObject([{ resourceId, hourlyRate: 15 }]);
+    expect(total(applied.state)).toBe(1801);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible();
+    await page.getByTestId("budget-import-history-rollback").click();
+    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await page.getByRole("button", { name: "Удалить импорт и откатить", exact: true }).click();
+    await expect(page.getByTestId("import-rollback-step-2")).toBeHidden({ timeout: 60_000 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible();
+    const restored = await snapshot();
+    expect(restored.revision.projectRevision).toBe(applied.revision.projectRevision + 1);
+    expect(restored.state.resourceRates).toEqual(first.resourceRates);
+    expect(restored.state.resources).toEqual(first.resources);
+    expect(total(restored.state)).toBe(3601);
+    await chooseReport(page);
     await finish(page);
     expect(total(await read())).toBe(1801);
     seconds = 0;

@@ -1,6 +1,7 @@
 // Versioned proof for the existing import wizard's explicit decisions.
 const { collectTimeTrackerGroups, timeTrackerSourceRowId, createTimeTrackerRefValidator, timeTrackerHoursFromSeconds } = require("./timeTrackerImport");
 const { createPeriodRateResolver } = require("./lib/periodPricing");
+const { changedActiveRates } = require("./lib/resourceRateNormalization");
 const { isProjectDateKey, formatProjectDateKey } = require("./lib/projectTimeZone");
 const { validateTimeTrackerImportTransition, timeTrackerReviewInternals: h } = require("./timeTrackerImportValidation");
 const { fail, text, round, equal, omit, keyFor, referenceEqual, checkedSum, indexState, differences, assignmentTotal } = h;
@@ -124,9 +125,15 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
   if (!Number.isFinite(totalHours) || !Number.isFinite(deltaAmount) || entry.receiptSummary.foreignDeltaHours !== round(foreignDeltaHours, 8)) fail();
   const oldResources = index(beforeState.resources);
   const newResources = index(afterState.resources);
+  const activeChanges = changedActiveRates(beforeState.resourceRates, afterState.resourceRates);
   for (const [id, resource] of oldResources) {
     const next = newResources.get(id);
     const fields = choices.resources.has(id) && touchedResources.has(id) ? ["nickname", "aliases"] : [];
+    const active = activeChanges.get(id);
+    if (active && choices.resources.get(id)?.rates?.some(rate => equal(rate, active))) {
+      if (next?.hourlyRate !== active.hourlyRate) fail();
+      fields.push("hourlyRate");
+    }
     if (!next || !equal(omit(resource, fields), omit(next, fields))) fail();
   }
   for (const id of choices.resources.keys()) if (!oldResources.has(id) || !touchedResources.has(id)) fail();

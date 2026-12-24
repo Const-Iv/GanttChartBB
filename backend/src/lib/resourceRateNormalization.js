@@ -31,6 +31,31 @@ const getResourceRateDayKey = (value) => {
   return Number.isFinite(timestamp) ? formatProjectDateKey(new Date(timestamp)) : "";
 };
 
+// Project the active entry only for people whose active rate actually changed.
+// Loading a snapshot (including rollback) must never rewrite a resource card.
+const changedActiveRates = (before, after, today = new Date()) => {
+  const day = formatProjectDateKey(today);
+  const active = (rows) => {
+    const result = new Map();
+    for (const entry of rows || []) {
+      const date = getResourceRateDayKey(entry.effectiveDate);
+      if (!date || date > day) continue;
+      const previous = result.get(entry.resourceId);
+      if (!previous || date >= previous.date) result.set(entry.resourceId, { date, entry });
+    }
+    return result;
+  };
+  const old = active(before);
+  const changes = new Map();
+  for (const [id, { date, entry }] of active(after)) {
+    const previous = old.get(id);
+    if (previous?.date !== date || previous.entry.id !== entry.id || previous.entry.hourlyRate !== entry.hourlyRate) {
+      changes.set(id, entry);
+    }
+  }
+  return changes;
+};
+
 const hasDifferentRates = (items) =>
   new Set(items.map(({ entry }) => Number(entry.hourlyRate))).size > 1;
 
@@ -195,6 +220,7 @@ const normalizeResourceRatesByCalendarDay = (entries, options = {}) => {
 };
 
 module.exports = {
+  changedActiveRates,
   ResourceRateNormalizationError,
   applyResourceRatePatchByCalendarDay,
   assertResourceRatesUniqueByCalendarDay,

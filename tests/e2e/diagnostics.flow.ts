@@ -30,17 +30,25 @@ test("Diagnostics: real edit, undo, calculation and import failure leave a priva
     await expect(title).toBeVisible({ timeout: 60000 });
     const original = await title.innerText();
     expect(original).toBe("QA Epic 1");
+    const history = () => queryDiagnostics({ directory, project: workspace.projectId!, limit: 1000 });
+    const undo = process.platform === "darwin" ? "Meta+z" : "Control+z";
+    await page.keyboard.press(undo);
+    await expect.poll(async () => (await history()).events.some(event =>
+      event.event === "history.finished" && event.direction === "undo" && event.outcome === "noop"
+    ), { timeout: 30000 }).toBe(true);
+    await expect(title).toHaveText(original);
+    expect(await storedName()).toBe(original);
     await title.click();
     const editor = page.locator("[data-gantt-task-name-editor='true']").first();
     await editor.fill("DIAGNOSTIC_PRIVATE_TITLE");
     await editor.press("Enter");
-    const history = () => queryDiagnostics({ directory, project: workspace.projectId!, limit: 1000 });
+    await expect.poll(storedName).toBe("DIAGNOSTIC_PRIVATE_TITLE");
     await expect.poll(async () => (await history()).events.some(event => event.event === "autosave.finished"), { timeout: 30000 }).toBe(true);
     await page.locator("header").first().click({ position: { x: 5, y: 5 } });
-    await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
+    await page.keyboard.press(undo);
     await expect(title).toHaveText(original);
     await expect.poll(storedName).toBe(original);
-    await expect.poll(async () => (await history()).events.some(event => event.event === "history.finished" && event.direction === "undo"), { timeout: 30000 }).toBe(true);
+    await expect.poll(async () => (await history()).events.some(event => event.event === "history.finished" && event.direction === "undo" && event.outcome === "success"), { timeout: 30000 }).toBe(true);
     await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
     await expect(title).toHaveText("DIAGNOSTIC_PRIVATE_TITLE");
     await expect.poll(storedName).toBe("DIAGNOSTIC_PRIVATE_TITLE");
