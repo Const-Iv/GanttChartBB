@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   applyPeriodReplan,
   getPeriodReplanRollbackAvailability,
+  hoursDraftRequest,
+  previewHoursImport,
   rollbackPeriodReplan,
   createScenario,
   createScenarioAtProjectRevision,
@@ -39,6 +41,40 @@ describe("api method fallback", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
+  });
+
+  it("compresses a large personal draft and both reviewed writes without changing the payload", async () => {
+    const decisions = "Решение по задаче и сотруднику ".repeat(31000);
+    const draft = { report: { decisions }, pending: { signature: "review-1" } };
+    const changes: ProjectChangesInput = {
+      project: { name: "Review", startDate: null }, changes: {},
+      write: { changeId: "review-1", baseProjectRevision: 7 },
+      importOperation: { type: "apply", kind: "time-tracker", entry: {
+        id: "review-1", kind: "time-tracker", importedAt: new Date("2026-12-24T12:00:00Z"),
+        sourceHash: null, sourceFileName: decisions, previewHours: 1, actualHours: 1,
+        previewAccruedAmount: 15, actualAccruedAmount: 15, previewPaidAmount: null, actualPaidAmount: null,
+        appliedRevision: null, rollbackAvailable: false,
+      } },
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }))
+      .mockResolvedValueOnce(jsonResponse({ error: "Rejected preview" }, 409))
+      .mockResolvedValueOnce(jsonResponse({ ok: true, changeId: "review-1", applied: true, projectRevision: 8, viewRevision: 2 }))
+      .mockResolvedValueOnce(jsonResponse({ ok: true }));
+    await hoursDraftRequest("project", "PUT", "draft", draft);
+    await expect(previewHoursImport(changes, "project")).rejects.toThrow("Rejected preview");
+    await saveProjectChanges(changes, "project", { transportFallback: false });
+    await hoursDraftRequest("project", "DELETE", "draft");
+    const bodies = [];
+    for (const [, request] of fetchMock.mock.calls.slice(0, 3)) {
+      expect(new Headers(request?.headers).get("content-encoding")).toBe("gzip");
+      const compressed = request?.body as ArrayBuffer;
+      expect(compressed.byteLength).toBeLessThan(1024 * 1024);
+      bodies.push(JSON.parse(await new Response(new Blob([compressed]).stream().pipeThrough(new DecompressionStream("gzip"))).text()));
+    }
+    expect(bodies[0]).toEqual(draft);
+    expect(bodies[1].importOperation.entry.sourceFileName).toEqual(decisions);
+    expect(bodies[2]).toEqual(bodies[1]);
+    expect(fetchMock.mock.calls[3][1]?.body).toBeUndefined();
   });
 
   it("does not repeat an uncertain incremental save when transport fallback is disabled", async () => {

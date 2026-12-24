@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { findResourceRateDayConflict, getResourceRateAssignmentError, upsertResourceRateForDay, upsertResourceRatesForDays } from "@/lib/resourceRateDayPolicy";
+import { findResourceRateDayConflict, getResourceRateAssignmentError, upsertResourceRateForDay, upsertResourceRatesForDays, withChangedActiveRates } from "@/lib/resourceRateDayPolicy";
 import { findEffectiveEntry } from "@/lib/dateUtils";
 import type { ResourceRateEntry } from "@/lib/types";
 
@@ -10,6 +10,21 @@ const entries: ResourceRateEntry[] = [{
   effectiveDate: new Date("2026-08-18T12:00:00.000Z"),
   hourlyRate: 1000,
 }];
+
+it("updates only the changed active rate on the project day, including edits and deletion", () => {
+  const today = new Date("2026-12-24T12:00:00Z");
+  const cards = [{ id: "resource-1", hourlyRate: 10 }, { id: "other", hourlyRate: 12 }];
+  const before = [...entries, { ...entries[0], id: "unchanged", resourceId: "other" }];
+  const rate = { ...entries[0], id: "edited", hourlyRate: 15, effectiveDate: today };
+  const after = [...before, rate];
+  const next = withChangedActiveRates(cards, before, after, today);
+  expect(next[0].hourlyRate).toBe(15);
+  expect(next[1]).toBe(cards[1]);
+  expect(cards[0].hourlyRate).toBe(10);
+  expect(withChangedActiveRates(next, after, [...before, { ...rate, hourlyRate: 0 }], today)[0].hourlyRate).toBe(0);
+  expect(withChangedActiveRates(next, after, before, today)[0].hourlyRate).toBe(1000);
+  expect(withChangedActiveRates(cards, before, after, new Date("2026-12-23T12:00:00Z"))).toBe(cards);
+});
 
 describe("findResourceRateDayConflict", () => {
   it("blocks a second rate for the same employee project calendar day", () => {

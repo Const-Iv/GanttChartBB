@@ -87,9 +87,27 @@ describe('versioned Time Tracker review proof (isolated fixtures)', () => {
     before.assignments[0].actualHours=2;
     const after=materialize(before);
     after.resourceRates=[{id:'rate',resourceId:'resource',effectiveDate:'2026-11-08',hourlyRate:15}];
+    const approved = {resourceDecisions:[{resourceId:'resource',rates:after.resourceRates}]};
+    rejected(()=>proof(before,after,approved));
+    after.resources[0].hourlyRate=15;
     const result=proof(before,after,{resourceDecisions:[{resourceId:'resource',rates:after.resourceRates}]});
     assert.equal(result.deltaAmount,25);
     rejected(()=>proof(before,after));
+    after.resources[0].hourlyRate=16;
+    rejected(()=>proof(before,after,approved));
+  });
+  it('never promotes future or superseded rates to the card', () => {
+    const before = base();
+    before.resourceRates = [{id:'current',resourceId:'resource',effectiveDate:'2020-01-01',hourlyRate:10}];
+    for (const effectiveDate of ['2010-01-01','2099-01-01']) {
+      const after = materialize(before);
+      const rate = {id:'edit',resourceId:'resource',effectiveDate,hourlyRate:15};
+      after.resourceRates = [...before.resourceRates,rate];
+      const approved = {resourceDecisions:[{resourceId:'resource',rates:[rate]}]};
+      assert.equal(proof(before,after,approved).deltaAmount,10);
+      after.resources[0].hourlyRate = 15;
+      rejected(()=>proof(before,after,approved));
+    }
   });
   it('supports fractional manual residual and exact dated rates', () => {
     const before = withForeign(base());

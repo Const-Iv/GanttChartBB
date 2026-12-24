@@ -1,3 +1,4 @@
+import { withChangedActiveRates } from "@/lib/resourceRateDayPolicy";
 import {
   HIGH_CONFIDENCE_MATCH_SCORE,
   SIMILAR_MATCH_SCORE,
@@ -2578,6 +2579,8 @@ export const buildTimeDoctorImportEffectSummary = ({
   originalRates?: ResourceRateEntry[];
 }): TimeDoctorImportEffectSummary => {
   const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
+  const resultingResources = originalRates === resourceRates ? resourceById :
+    new Map(withChangedActiveRates(resources, originalRates, resourceRates).map(resource => [resource.id, resource]));
   const newResourceById = new Map(preview.newResources.map((resource) => [resource.id, resource]));
   const resolveResourceId = (resourceId: string) =>
     newResourceById.get(resourceId)?.matchedResourceId || resourceId;
@@ -2621,7 +2624,7 @@ export const buildTimeDoctorImportEffectSummary = ({
         if (!date) return;
         const targetKey = old.taskId ?? `admin:${old.resourceId}:${old.category}`;
         const key = `${targetKey}|${old.resourceId}|${old.dateKey}`;
-        const rate = getEffectiveTimeDoctorRate({ resourceId: old.resourceId, resource: resourceById.get(old.resourceId) ?? null, newResource: null, resourceRates, date });
+        const rate = getEffectiveTimeDoctorRate({ resourceId: old.resourceId, resource: resultingResources.get(old.resourceId) ?? null, newResource: null, resourceRates, date });
         const oldRate = getEffectiveTimeDoctorRate({ resourceId: old.resourceId, resource: resourceById.get(old.resourceId) ?? null, newResource: null, resourceRates: originalRates, date });
         const originalHours = originalHoursByCell.get(key) ?? 0;
         const metric = affectedByKey.get(key) ?? {
@@ -2650,7 +2653,7 @@ export const buildTimeDoctorImportEffectSummary = ({
     );
     const rate = getEffectiveTimeDoctorRate({
       resourceId: step.effectiveResourceId,
-      resource,
+      resource: resultingResources.get(step.effectiveResourceId) ?? null,
       newResource,
       resourceRates,
       date,

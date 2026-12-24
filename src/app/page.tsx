@@ -624,7 +624,7 @@ import {
 } from "@/lib/import/timeDoctorImportPlanner";
 import { buildTimeDoctorProgressForecast } from "@/lib/import/timeDoctorProgressForecast";
 import { mergePersonIdentityAliases, resolveUniquePersonIdentity } from "@/lib/nameMatch";
-import { getResourceRateAssignmentError, upsertResourceRateForDay, upsertResourceRatesForDays } from "@/lib/resourceRateDayPolicy";
+import { getResourceRateAssignmentError, upsertResourceRateForDay, upsertResourceRatesForDays, withChangedActiveRates } from "@/lib/resourceRateDayPolicy";
 import { buildTimeDoctorParentActualRepairPlan } from "@/lib/import/timeDoctorParentActualRepair";
 import {
   applyTimeDoctorActualSegments,
@@ -1919,8 +1919,13 @@ function ProjectApp() {
     updateWorkspaceDomainField("resources", value);
   }, [updateWorkspaceDomainField]);
   const setResourceRates = useCallback((value: React.SetStateAction<ResourceRateEntry[]>) => {
-    updateWorkspaceDomainField("resourceRates", value);
-  }, [updateWorkspaceDomainField]);
+    updateWorkspaceDomain(previous => {
+      const next = resolveStateAction(value, previous.resourceRates);
+      if (next === previous.resourceRates) return previous;
+      return { ...previous, resourceRates: next,
+        resources: withChangedActiveRates(previous.resources, previous.resourceRates, next) };
+    });
+  }, [resolveStateAction, updateWorkspaceDomain]);
   const setResourceLoads = useCallback((value: React.SetStateAction<ResourceLoadEntry[]>) => {
     updateWorkspaceDomainField("resourceLoads", value);
   }, [updateWorkspaceDomainField]);
@@ -4043,7 +4048,12 @@ function ProjectApp() {
         ...backgroundDomain,
       };
 
-      updateWorkspaceDomain(previous => ({ ...previous, ...backgroundDomain }), true);
+      // Hydration can finish before the critical transition commits. It is not an
+      // edit: advancing undo history here could capture the initial sample data.
+      dispatchWorkspaceCommand({
+        type: "update-domain",
+        updater: previous => ({ ...previous, ...backgroundDomain }),
+      });
       seedPreviousEntitiesFromSnapshot(remoteBaselineDomain);
       historySnapshotRef.current = remoteBaselineDomain;
       projectRevisionRef.current = loaded.revision.projectRevision;
@@ -4057,7 +4067,7 @@ function ProjectApp() {
       setWorkspaceLoadError(null);
       return true;
     },
-    [buildLoadedProjectPayloadSignature, projectReadOnly, seedPreviousEntitiesFromSnapshot, updateWorkspaceDomain]
+    [buildLoadedProjectPayloadSignature, projectReadOnly, seedPreviousEntitiesFromSnapshot]
   );
 
   const buildEmptySnapshot = useCallback(
@@ -8660,7 +8670,11 @@ function ProjectApp() {
       });
     });
 
-    const resourcesFinal = resourcesNext.map(resource => resourceByIdNext.get(resource.id) || resource);
+    const resourcesFinal = withChangedActiveRates(
+      resourcesNext.map(resource => resourceByIdNext.get(resource.id) || resource),
+      persistedDomain?.resourceRates ?? resourceRates,
+      resourceRatesNext,
+    );
 
     const groupsNext = preview.groupsSnapshot.map(group => ({ ...group }));
     const groupByKey = new Map<string, Group>();
@@ -10908,6 +10922,7 @@ function ProjectApp() {
   const renderedChildrenByParentId = useMemo(() => new Map<string, Task[]>(), []);
 
   useEffect(() => {
+    if (!isStateReadyRef.current) return;
     const currentSnapshot = createSnapshotRef.current();
     if (isApplyingHistoryRef.current) {
       takeDiagnosticEdits();
@@ -11423,28 +11438,6 @@ function ProjectApp() {
     },
     [scenarioResourcesView, scenarioResourceLoadsByResource]
   );
-
-  useEffect(() => {
-    const today = new Date();
-    setResources(prev => {
-      let changed = false;
-      const next = prev.map(resource => {
-        const rateEntries = resourceRatesByResource.get(resource.id) || [];
-        const matchedRate = findEffectiveEntry(rateEntries, today, entry => entry.effectiveDate);
-        const nextRate =
-          typeof matchedRate?.hourlyRate === "number"
-            ? matchedRate.hourlyRate
-            : resource.hourlyRate ?? 0;
-
-        if (resource.hourlyRate === nextRate) {
-          return resource;
-        }
-        changed = true;
-        return { ...resource, hourlyRate: nextRate };
-      });
-      return changed ? next : prev;
-    });
-  }, [resourceRatesByResource, setResources]);
 
   // Удалён useEffect для scenarioResources - сценарии теперь используют каталог проекта
 
@@ -13029,7 +13022,6 @@ function ProjectApp() {
       return;
     }
     if (!upsertResourceRate(resourceId, rate, effectiveDate)) return;
-    updateResource(resourceId, { hourlyRate: rate });
     updateRateDraft(resourceId, { rate: "" });
   };
 
@@ -13240,7 +13232,6 @@ function ProjectApp() {
         const next = updates as Partial<ResourceRateEntry>;
         if (next.hourlyRate !== undefined && next.effectiveDate) {
           if (!upsertResourceRate(resourceId, next.hourlyRate, next.effectiveDate)) return;
-          updateResource(resourceId, { hourlyRate: next.hourlyRate });
           updateRateDraft(resourceId, { rate: "" });
         }
       } else if (kind === "load") {

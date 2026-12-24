@@ -1,4 +1,5 @@
 import type { previewHoursImport, ProjectChangesInput } from "@/lib/api";
+import { withChangedActiveRates } from "@/lib/resourceRateDayPolicy";
 import type {
   ProjectImportHistoryEntry,
   ProjectSnapshot,
@@ -210,8 +211,10 @@ export function reviewIssues(
         hourlyRate: edit.amount,
       });
   }
+  const projected = withChangedActiveRates(preview.resourcesSnapshot, rates, nextRates);
+  const nextPeople = projected === preview.resourcesSnapshot ? people : new Map(projected.map(r => [r.id, r]));
   const rate = (id: string, date: string) =>
-    dayRate(nextRates, id, date, people.get(id)?.hourlyRate ?? fresh.get(id)?.hourlyRate);
+    dayRate(nextRates, id, date, nextPeople.get(id)?.hourlyRate ?? fresh.get(id)?.hourlyRate);
   const zeros = new Set<string>();
   const issues = preview.decisions.map((d) => {
     const id = resolve(d.resourceId);

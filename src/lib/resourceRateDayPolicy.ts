@@ -3,6 +3,18 @@ import type { ResourceRateEntry } from "@/lib/types";
 import resourceRateNormalization from "../../backend/src/lib/resourceRateNormalization";
 import { normalizeToProjectDate } from "@/lib/dateUtils";
 
+export const withChangedActiveRates = <T extends { id: string; hourlyRate?: number }>(
+  resources: T[], before: readonly ResourceRateEntry[], after: readonly ResourceRateEntry[], today = new Date(),
+): T[] => {
+  if (before.length === after.length && before.every((entry, i) => entry === after[i])) return resources;
+  const changes: Map<string, ResourceRateEntry> = resourceRateNormalization.changedActiveRates(before, after, today);
+  if (!changes.size) return resources;
+  return resources.map(resource => {
+    const active = changes.get(resource.id);
+    return active && active.hourlyRate !== resource.hourlyRate ? { ...resource, hourlyRate: active.hourlyRate } : resource;
+  });
+};
+
 const rateDayKey = (entry: Pick<ResourceRateEntry, "resourceId" | "effectiveDate">) =>
   JSON.stringify([entry.resourceId, formatProjectDateKey(entry.effectiveDate)]);
 

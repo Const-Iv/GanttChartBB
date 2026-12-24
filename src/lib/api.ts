@@ -1861,10 +1861,17 @@ export async function closeManualMoveAttempt(projectId: string, id: string): Pro
   return outcome;
 }
 
+async function prepareImportJson(payload: unknown) {
+  const { body, contentEncoding } = await prepareCompressedJsonRequestBody(JSON.stringify(payload));
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (contentEncoding) headers["Content-Encoding"] = contentEncoding;
+  return { body, headers };
+}
+
 export async function hoursDraftRequest<T>(projectId: string | undefined, method: "GET" | "PUT" | "DELETE", id?: string, body?: unknown): Promise<T> {
   const path = "/api/state/hours-drafts" + (id ? "/" + encodeURIComponent(id) : "");
   const response = await fetchWithSession(buildProjectUrl(path, projectId), {
-    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store",
+    method, ...(method === "PUT" ? await prepareImportJson(body) : {}), cache: "no-store",
   });
   if (!response.ok) throw new Error("Не удалось открыть или сохранить личный черновик.");
   return response.json();
@@ -1873,8 +1880,7 @@ export async function hoursDraftRequest<T>(projectId: string | undefined, method
 export async function previewHoursImport(input: ProjectChangesInput, projectId?: string) {
   if (input.write?.baseProjectRevision == null) throw new Error("Нет версии проекта для проверки.");
   const response = await fetchWithSession(buildProjectUrl("/api/state/import-review", projectId), {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(serializeProjectChanges(input)),
+    method: "POST", ...await prepareImportJson(serializeProjectChanges(input)),
   });
   const data = await response.json();
   if (!response.ok) throw new ProjectWriteError(data.error || "Проверка не выполнена", response.status, data.code);
@@ -1907,10 +1913,13 @@ export const saveProjectChanges = async (
   recordDiagnostic({ event: "autosave.started", outcome: "started", ...metadata }, projectId);
   if (changes.importOperation) recordDiagnostic({ event: "import.started", phase: "apply", outcome: "started", ...metadata }, projectId);
   try {
+    const request = changes.importOperation
+      ? await prepareImportJson(payload)
+      : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) };
     const response = await send(url, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json", ...(link ? { "X-Diagnostic-Operation": link.operationId } : {}) },
-      body: JSON.stringify(payload),
+      headers: { ...request.headers, ...(link ? { "X-Diagnostic-Operation": link.operationId } : {}) },
+      body: request.body,
     });
     const acknowledgment = await parseProjectWriteAcknowledgment(response, payload.write.changeId);
     recordDiagnostic({ event: "autosave.finished", operationId: link?.operationId, attempt: link?.attempt,
