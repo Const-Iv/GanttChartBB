@@ -3,7 +3,8 @@
 import { hoursDraft, checkDraft, draftId, restoreAnswers, type DraftList, type HoursDraft } from "@/lib/import/hoursDraft";
 import { describeReadback, reviewStateText, assignTeams, emptyAnswers, matchesHoursReview, reviewIssues, type HoursProposal } from "@/lib/import/hoursReview";
 import { planningAnchor } from "@/lib/schedule/taskConstraintPolicy";
-import { diagnosticImportReadback, recordDiagnostic, recordDiagnosticAction, setDiagnosticProject } from "@/lib/diagnostics";
+import { describeChanges, type ChangeSample } from "@/lib/diagnosticChanges";
+import { recordCommand, takeDiagnosticEdits, diagnosticWriteOperation, diagnosticImportReadback, recordDiagnostic, recordDiagnosticAction, setDiagnosticProject } from "@/lib/diagnostics";
 import {
   Plus,
   Minus,
@@ -310,7 +311,6 @@ import {
   createProjectPlanningPolicyFromScenario,
   normalizeProjectPlanningPolicy,
 } from "@/lib/projectPlanningPolicy";
-import ProjectsList from "@/app/_components/ProjectsList";
 import type { TimeDoctorImportDecisionTableRow } from "@/app/_components/TimeDoctorImportDecisionTable";
 import type { PeriodPlanningGanttComparison } from "@/lib/period-planning/decisionCockpit";
 import { readPeriodPlanningComparisonDraftSession } from "@/lib/period-planning/draftStorage";
@@ -672,6 +672,7 @@ const SavedStatesDialogLoadingShell = ({ dialog }: { dialog: "save" | "load" }) 
   );
 };
 
+const ProjectsList = dynamic(() => import("@/app/_components/ProjectsList"));
 const SavedStatesDialogController = dynamic(
   () => import("@/app/_components/SavedStatesDialogController"),
   { loading: () => <SavedStatesDialogLoadingShell dialog="save" /> },
@@ -1763,7 +1764,10 @@ function ProjectApp() {
   const localEditGeneration = useRef(0);
   const readEditGeneration = useCallback(() => localEditGeneration.current, []);
   const updateWorkspaceDomain = useCallback((updater: (previous: WorkspaceDomainState) => WorkspaceDomainState, allowReadOnly = false) => {
-    if (projectReadOnly && !allowReadOnly) return;
+    if (projectReadOnly && !allowReadOnly) {
+      recordCommand("readOnly", "rejected", { code: "PROJECT_READ_ONLY" });
+      return;
+    }
     localEditGeneration.current++;
     dispatchWorkspaceCommand({ type: "update-domain", updater });
     bumpWorkspaceDomainRevision();
@@ -2184,7 +2188,11 @@ function ProjectApp() {
   const [, startViewTransition] = useTransition();
 
   const setActiveTab = useCallback((value: React.SetStateAction<AppTab>) => {
-    if (typeof value === "string" && !canAccessProjectSection(accountAccess, projectId, value)) { setAccessNotice(SECTION_ACCESS_MESSAGE); return; }
+    if (typeof value === "string") {
+      const allowed = canAccessProjectSection(accountAccess, projectId, value);
+      recordCommand("navigate", allowed ? "started" : "rejected", { scope: value, code: allowed ? undefined : "SECTION_ACCESS_DENIED" });
+      if (!allowed) { setAccessNotice(SECTION_ACCESS_MESSAGE); return; }
+    }
     startViewTransition(() => {
       updateWorkspaceViewField("activeTab", previous => {
         const next = typeof value === "function" ? value(previous) : value;
@@ -2217,6 +2225,7 @@ function ProjectApp() {
     setPeriodPlanningPreviewParked(false);
   }, [projectId]);
   const handleReturnToPeriodPlanningPreview = useCallback(() => {
+    recordCommand("periodReturn");
     setActiveTab("planning");
   }, [setActiveTab]);
   useEffect(() => {
@@ -2597,6 +2606,10 @@ function ProjectApp() {
   const draftSession = useRef("");
   const [hoursUnknown, setHoursUnknown] = useState(false);
   const beginHoursReview = (preview: TimeDoctorImportPreview) => {
+    recordCommand("importPreview", preview.hasBlockingColumnIssues ? "rejected" : "success", {
+      importKind: preview.timeTracker ? "time-tracker" : "time-doctor", affected: preview.decisions.length,
+      blockedCount: preview.blocked.length, code: preview.hasBlockingColumnIssues ? "INVALID_INPUT" : undefined,
+    });
     setHoursProposal(null);
     draftSession.current = currentAccessSessionKey + "|" + projectId;
     setHoursAnswers(emptyAnswers());
@@ -3280,24 +3293,30 @@ function ProjectApp() {
       serialize: (item: T) => string
     ) => {
       const nextMap = new Map<string, string>();
+      const samples: ChangeSample[] = [];
+      let added = 0;
       const upsert: T[] = [];
       items.forEach(item => {
         const key = getKey(item);
         const serialized = serialize(item);
         nextMap.set(key, serialized);
-        if (previousMap.get(key) !== serialized) {
+        const before = previousMap.get(key);
+        if (before !== serialized) {
+          if (before === undefined) added++;
+          if (samples.length < 6) samples.push({ id: key, before, after: serialized });
           upsert.push(item);
         }
       });
       const deletions: D[] = [];
       previousMap.forEach((_value, key) => {
         if (!nextMap.has(key)) {
+          if (samples.length < 6) samples.push({ id: key });
           deletions.push(mapDeleteKey(key));
         }
       });
       previousMap.clear();
       nextMap.forEach((value, key) => previousMap.set(key, value));
-      return { upsert, deletions };
+      return { upsert, deletions, samples, added };
     },
     []
   );
@@ -3408,6 +3427,7 @@ function ProjectApp() {
       retryChangesRef.current.length === 0
     ) return;
     workspaceSaveStatusSegmentRef.current?.focus();
+    recordCommand("retry");
     if (!projectRevisionConflictRef.current) {
       setWorkspaceSaveStatus("dirty");
       setWorkspaceSaveError(null);
@@ -3463,6 +3483,7 @@ function ProjectApp() {
   }, [flushChanges]);
 
   const markProjectRevisionConflict = useCallback((message: string) => {
+    recordCommand("conflict", "rejected", { code: "PROJECT_REVISION_CONFLICT" });
     projectRevisionConflictRef.current = new ProjectWriteError(
       message,
       409,
@@ -3576,7 +3597,6 @@ function ProjectApp() {
       retryChangesRef.current.push(pendingChanges);
       pendingChangesRef.current = null;
     }
-    recordDiagnosticAction({ event: "workspace.edit", outcome: "success", counts: { viewState: businessTouched ? 0 : 1 } }, projectId);
     if (!pendingChangesRef.current) {
       pendingChangesRef.current = {
         projectId,
@@ -3610,20 +3630,23 @@ function ProjectApp() {
       setWorkspaceSaveStatus("dirty");
       setWorkspaceSaveError(null);
     }
+    const fields = describeChanges(businessTouched ? "meta" : "viewState", [{ id: "",
+      before: savedProjectPayloadRef.current ?? "{}", after: nextProjectPayloadSignature }], 0, 1, 0).fields;
+    recordDiagnosticAction({ event: "workspace.edit", outcome: "success", action: businessTouched ? "meta" : "view",
+      fields, counts: { viewState: businessTouched ? 0 : 1 } }, projectId, undefined, pendingChangesRef.current.payload.write?.changeId);
     scheduleFlush();
   }, [planningPolicy, projectId, projectName, projectStartDate, scheduleFlush]);
 
   const appendEntityChanges = useCallback(
     (
       key: keyof ProjectChangesInput["changes"],
-      patch: { upsert?: unknown[]; delete?: unknown[] } | undefined
+      patch: { upsert?: unknown[]; delete?: unknown[] } | undefined,
+      samples: ChangeSample[], added: number
     ) => {
       if (!autosaveEnabledRef.current || !patch) return;
       const hasUpsert = Array.isArray(patch.upsert) && patch.upsert.length > 0;
       const hasDelete = Array.isArray(patch.delete) && patch.delete.length > 0;
       if (!hasUpsert && !hasDelete) return;
-      recordDiagnosticAction({ event: "workspace.edit", outcome: "success",
-        counts: { [key]: (patch.upsert?.length ?? 0) + (patch.delete?.length ?? 0) } }, projectId);
       const pendingChanges = pendingChangesRef.current;
       if (pendingChanges && pendingChanges.projectId !== projectId) {
         retryChangesRef.current.push(pendingChanges);
@@ -3656,6 +3679,9 @@ function ProjectApp() {
           planningPolicy: normalizeProjectPlanningPolicy(planningPolicy),
         };
       }
+      recordDiagnosticAction({ event: "workspace.edit", outcome: "success",
+        ...describeChanges(key, samples, added, (patch.upsert?.length ?? 0) - added, patch.delete?.length ?? 0) },
+        projectId, samples.map(sample => sample.id), pendingChangesRef.current.payload.write?.changeId);
       const pendingPayloadChanges = pendingChangesRef.current.payload.changes as Record<
         string,
         { upsert?: unknown[]; delete?: unknown[] } | undefined
@@ -3782,6 +3808,7 @@ function ProjectApp() {
   const historyRef = useRef<Record<HistoryScope, { past: ModuleHistoryEntry[]; future: ModuleHistoryEntry[] }>>(
     createEmptyModuleHistoryByScope()
   );
+  const historyOperations = useRef(new WeakMap<ModuleHistoryEntry, string[]>());
   const historySnapshotRef = useRef<ProjectSnapshot | null>(null);
   const isApplyingHistoryRef = useRef(false);
 
@@ -3931,6 +3958,7 @@ function ProjectApp() {
       viewState: PersistedProjectViewState | null,
       options?: { seedRemoteBaseline?: boolean }
     ) => {
+      takeDiagnosticEdits();
       resetModuleHistory();
       const hydrateStartedAt = performance.now();
       const baseDomain = hydrateWorkspaceDomainSnapshot(snapshot);
@@ -4119,6 +4147,7 @@ function ProjectApp() {
 
   const reloadWorkspaceFromServer = useCallback(
     async (options?: { allowNewProjectFallback?: boolean; preserveReady?: boolean }) => {
+      recordCommand("reload");
       resetWorkspacePersistenceSession(options);
       const loaded = await loadProjectState(projectId);
       if (loaded?.state) return acceptLoadedWorkspace(loaded);
@@ -4156,9 +4185,12 @@ function ProjectApp() {
     ) => {
       await drainPendingProjectWrites();
       if (expectedProjectRevision !== undefined && projectRevisionRef.current !== expectedProjectRevision) {
+        recordCommand(importOperation.type === "rollback" ? "importRollback" : "importApply", "rejected", {
+          phase: "preflight", code: "PROJECT_REVISION_CONFLICT", baseProjectRevision: expectedProjectRevision,
+          projectRevision: projectRevisionRef.current,
+        }, projectId);
         throw new ProjectWriteError("Проект изменился после предпросмотра.", 409, "PROJECT_REVISION_CONFLICT");
       }
-      const importActionId = recordDiagnosticAction({ event: "import.started", phase: "apply", outcome: "started" }, projectId);
       const acknowledgment = await saveProjectChanges({
         write: {
           changeId,
@@ -4171,11 +4203,8 @@ function ProjectApp() {
         },
         changes,
         importOperation,
-      }, projectId, { transportFallback: expectedProjectRevision === undefined }).catch(error => {
-        recordDiagnostic({ event: "import.error", phase: "apply", operationId: importActionId, level: "error",
-          outcome: error instanceof ProjectWriteError && error.status >= 400 && error.status < 500 ? "rejected" : "unknown" }, projectId);
-        throw error;
-      });
+      }, projectId, { transportFallback: expectedProjectRevision === undefined });
+      const importActionId = diagnosticWriteOperation(projectId, changeId);
       projectRevisionRef.current = acknowledgment.projectRevision;
       viewRevisionRef.current = acknowledgment.viewRevision;
       return diagnosticImportReadback(async () => {
@@ -4219,8 +4248,16 @@ function ProjectApp() {
     if (projectReadOnly) throw new Error(READ_ONLY_MESSAGE);
     let detail = "Не удалось прочитать сохранённый проект.";
     const confirmed = (loaded: Awaited<ReturnType<typeof reloadWorkspaceFromServer>>) => {
+      const operationId = diagnosticWriteOperation(projectId, input.changeId);
+      const matches = !!loaded?.state && matchesHoursReview(input, loaded.state, loaded.revision.projectRevision);
+      const sameRevision = loaded?.revision.projectRevision === input.revision;
+      recordDiagnostic({ event: matches ? "import.finished" : "import.error", action: "importVerify", phase: "readback",
+        operationId, outcome: matches ? "success" : "partial", level: matches ? "info" : sameRevision ? "error" : "warn",
+        projectRevision: loaded?.revision.projectRevision, baseProjectRevision: input.revision,
+        code: matches ? undefined : !loaded?.state ? "SECTION_LOAD_FAILED" : sameRevision
+          ? "IMPORT_RECEIPT_READBACK_MISMATCH" : "READBACK_REVISION_CHANGED" }, projectId);
       if (!loaded?.state) return false;
-      if (matchesHoursReview(input, loaded.state, loaded.revision.projectRevision)) return true;
+      if (matches) return true;
       detail=describeReadback(input, loaded.state, loaded.revision.projectRevision);
       return false;
     };
@@ -4384,6 +4421,7 @@ function ProjectApp() {
   ]);
 
   const retryWorkspaceBackgroundLoad = useCallback(async () => {
+    recordCommand("reload");
     const critical = workspaceCriticalBundleRef.current;
     if (!critical) {
       setWorkspaceLoadRetryToken(value => value + 1);
@@ -4419,6 +4457,7 @@ function ProjectApp() {
 
   useEffect(() => {
     const handlePageHide = () => {
+      if (pendingChangesRef.current || retryChangesRef.current.length) recordCommand("pageExit", "unknown");
       flushPendingChangesOnTeardown();
     };
     const handleVisibilityChange = () => {
@@ -4521,11 +4560,11 @@ function ProjectApp() {
       mapDeleteKey: (key: string) => D,
       serialize: (item: T) => string = serializeForDiff
     ) {
-      const { upsert, deletions } = computeDiff(items, previousMap, getKey, mapDeleteKey, serialize);
+      const { upsert, deletions, samples, added } = computeDiff(items, previousMap, getKey, mapDeleteKey, serialize);
       // Loading-derived projections update the local baseline, not the saved project.
       if (hasLoadedRemoteStateRef.current && !hasUserWorkspaceInteractionRef.current) return;
       if (upsert.length || deletions.length) {
-        appendEntityChanges(key, { upsert, delete: deletions });
+        appendEntityChanges(key, { upsert, delete: deletions }, samples, added);
       }
     },
     [appendEntityChanges, computeDiff, serializeForDiff]
@@ -4929,6 +4968,7 @@ function ProjectApp() {
   }, [projectId]);
 
   const handleSelectPlanBaseline = (id: string) => {
+    recordCommand("planSelect");
     setPlanBaselineError(null);
     setSelectedPlanBaselineId(id);
   };
@@ -5091,6 +5131,7 @@ function ProjectApp() {
   }, [scenarioTaskTypesView, scenarioWorkNormsView]);
 
   const handleCreateNewScenario = () => {
+    recordCommand("scenarioEdit");
     setEditingScenario(null);
     setScenarioNameDraft("Новый сценарий");
     setScenarioStartDateDraft(new Date(projectStartDate));
@@ -5108,6 +5149,7 @@ function ProjectApp() {
   };
 
   const handleEditScenario = async (scenarioId: string) => {
+    recordCommand("scenarioEdit");
     const scenario = await getScenario(scenarioId, projectId, { includeSchedule: false });
     if (!scenario) {
       setScenarioError("Не удалось загрузить сценарий");
@@ -5221,6 +5263,7 @@ function ProjectApp() {
   };
 
   const cancelDeleteScenario = () => {
+    recordCommand("scenarioCancel", "cancelled");
     setScenarioDeletePrompt(null);
   };
 
@@ -5243,6 +5286,7 @@ function ProjectApp() {
   };
 
   const handleCancelScenarioEdit = () => {
+    recordCommand("scenarioCancel", "cancelled");
     setEditingScenario(null);
     setScenarioNameDraft("");
     setScenarioLines([]);
@@ -5271,6 +5315,7 @@ function ProjectApp() {
     void runWithBusy(
       "scenarios-calculate-schedule",
       async () => {
+        const operationId = recordCommand("calculateScenario");
         setScenarioError(null);
         setScenarioUnfixableErrors([]);
         try {
@@ -5279,6 +5324,7 @@ function ProjectApp() {
               scenarioPlanningConstraint.mode === "budget_deadline") &&
             !scenarioPlanningConstraint.cycleBudget
           ) {
+            recordCommand("calculateScenario", "rejected", { operationId, code: "INVALID_INPUT" });
             setScenarioError("Введите бюджет цикла для расчёта");
             return;
           }
@@ -5287,6 +5333,7 @@ function ProjectApp() {
               scenarioPlanningConstraint.mode === "budget_deadline") &&
             !scenarioPlanningConstraint.targetDeadline
           ) {
+            recordCommand("calculateScenario", "rejected", { operationId, code: "INVALID_INPUT" });
             setScenarioError("Выберите целевой дедлайн для расчёта");
             return;
           }
@@ -5304,6 +5351,7 @@ function ProjectApp() {
             },
           );
           if (!computed) {
+            recordCommand("calculateScenario", "rejected", { operationId, code: "INVALID_INPUT" });
             setScenarioError("Добавьте хотя бы одну строку с данными для расчёта");
             return;
           }
@@ -5318,12 +5366,14 @@ function ProjectApp() {
             administrativeWorkloadNorms: projectCatalog.administrativeWorkloadNorms ?? [],
           });
           setScenarioCalculatedSchedule(computed.schedule);
+          recordCommand("calculateScenario", "success", { operationId, conflicts: computed.unfixableErrors.length });
           setScenarioDraftMetrics(computedMetrics);
           setScenarioScheduleDirty(false);
           if (computed.unfixableErrors.length > 0) {
             setScenarioUnfixableErrors(computed.unfixableErrors);
           }
         } catch (error) {
+          recordCommand("calculateScenario", "error", { operationId, code: "CLIENT_ERROR" });
           console.error("Ошибка при расчёте сценария:", error);
           setScenarioError("Ошибка при расчёте расписания");
         }
@@ -5376,6 +5426,7 @@ function ProjectApp() {
   ]);
 
   const handleApplyScenarioDeadlineRecommendations = useCallback(() => {
+    recordCommand("scenarioRecommend");
     void runWithBusy(
       "scenarios-apply-deadline-recommendations",
       async () => {
@@ -5546,6 +5597,7 @@ function ProjectApp() {
   };
 
   const updateScenarioLineAssignee = (line: ScenarioLine, selection: string, options?: { offerEpicRoleUpdate?: boolean }) => {
+    recordCommand("scenarioAssign");
     if (!selection) {
       updateScenarioLine(line.id, { assignments: [], roleId: null });
       setScenarioEpicRoleAssignmentPrompt(prev => (prev?.sourceLineId === line.id ? null : prev));
@@ -5599,6 +5651,7 @@ function ProjectApp() {
   );
 
   const applyScenarioEpicRoleAssignmentPrompt = () => {
+    recordCommand("scenarioAssign");
     if (!scenarioEpicRoleAssignmentPrompt) return;
     const targetLineIds = new Set(scenarioEpicRoleAssignmentPrompt.affectedLineIds);
     const { resourceId } = scenarioEpicRoleAssignmentPrompt;
@@ -5669,6 +5722,7 @@ function ProjectApp() {
     dependencyDecision: "remove" | "bridge" = "remove",
     epicId?: string
   ) => {
+    recordCommand("scenarioRemove");
     const removedIds = new Set([...removedLineIds]);
     const topologyTasks = buildScenarioTopologyTasks(scenarioLines);
     const nextTopologyTasks = applyTaskRemovalDependencyDecision(topologyTasks, removedIds, dependencyDecision);
@@ -5712,6 +5766,7 @@ function ProjectApp() {
   };
 
   const insertScenarioLineAt = (afterLineId: string | null) => {
+    recordCommand("scenarioLine");
     setScenarioLines(prev => {
       const newLine = createScenarioLine(afterLineId);
       if (!afterLineId) return [newLine, ...prev];
@@ -5740,6 +5795,7 @@ function ProjectApp() {
     });
 
   const addScenarioGroupsByPattern = () => {
+    recordCommand("scenarioGroup");
     const baseName = normalizeTextValue(scenarioGroupBaseNameDraft);
     const count = Number.parseInt(scenarioGroupCountDraft, 10);
     if (!baseName) {
@@ -5829,6 +5885,7 @@ function ProjectApp() {
   };
 
   const addEpicTemplateToScenario = (targetGroupId: string) => {
+    recordCommand("scenarioEpic");
     setScenarioEpicBuilderError(null);
     const targetGroup = scenarioEpicGroups.find(group => group.id === targetGroupId);
     if (!targetGroup) {
@@ -5919,6 +5976,7 @@ function ProjectApp() {
   };
 
   const addMilestoneToScenarioGroup = (targetGroupId: string) => {
+    recordCommand("scenarioMilestone");
     const targetGroup = scenarioEpicGroups.find(group => group.id === targetGroupId);
     if (!targetGroup) return;
 
@@ -5955,6 +6013,7 @@ function ProjectApp() {
   };
 
   const deleteScenarioEpic = (epicId: string) => {
+    recordCommand("scenarioRemove");
     const removedLineIds = scenarioLines.filter(line => line.epicId === epicId).map(line => line.id);
     const impact = analyzeTaskRemovalDependencyImpact(buildScenarioTopologyTasks(scenarioLines), removedLineIds);
     if (impact.hasRisk) {
@@ -6000,6 +6059,7 @@ function ProjectApp() {
   };
 
   const moveScenarioEpicToGroup = (epicId: string, groupId: string) => {
+    recordCommand("scenarioMove");
     const targetGroup = scenarioEpicGroups.find(group => group.id === groupId);
     const sourceEpic = scenarioEpics.find(epic => epic.id === epicId);
     if (!targetGroup || !sourceEpic) return;
@@ -6052,6 +6112,7 @@ function ProjectApp() {
   };
 
   const moveScenarioLine = (lineId: string, targetLineId: string, position: "before" | "after") => {
+    recordCommand("scenarioMove");
     setScenarioLines(prev => {
       const fromIndex = prev.findIndex(line => line.id === lineId);
       const targetIndex = prev.findIndex(line => line.id === targetLineId);
@@ -6093,6 +6154,7 @@ function ProjectApp() {
   };
 
   const toggleScenarioSelection = (scenarioId: string) => {
+    recordCommand("scenarioCompare");
     // Без ограничения на количество сценариев для сравнения
     setSelectedScenarioIds(ids =>
       ids.includes(scenarioId)
@@ -6479,6 +6541,7 @@ function ProjectApp() {
   };
 
   const runScenarioOptimizer = () => {
+    recordCommand("optimizerStart");
     if (!scenarioOptimizerDialog) return;
     const mode = scenarioOptimizerDialog.mode;
     void runWithBusy(
@@ -6487,7 +6550,7 @@ function ProjectApp() {
         setScenarioOptimizerLoading(true);
         setScenarioOptimizerDraftSaved(false);
         setScenarioOptimizerProgress({ completed: 0, total: 2 });
-        const diagnosticOperationId = recordDiagnosticAction({ event: "planning.started", scope: "scenarios", phase: "calculate", outcome: "started" }, projectId);
+        const diagnosticOperationId = recordDiagnosticAction({ event: "planning.started", action: "calculateScenario", scope: "scenarios", phase: "calculate", outcome: "started" }, projectId);
         try {
           await waitForBrowserPaint();
           const target = comparisonData.find(item => item.scenario.id === scenarioOptimizerDialog.scenarioId) ?? null;
@@ -6711,6 +6774,7 @@ function ProjectApp() {
   ]);
 
   const stopScenarioOptimizer = () => {
+    recordCommand("optimizerStop", "cancelled");
     const runId = scenarioOptimizerDialog?.result?.optimizationReceipt.runId;
     scenarioOptimizerRejectRef.current?.(new Error("Расчёт остановлен пользователем."));
     scenarioOptimizerRejectRef.current = null;
@@ -6735,6 +6799,7 @@ function ProjectApp() {
   };
 
   const saveScenarioOptimizerDraft = () => {
+    recordCommand("optimizerDraft");
     const receipt = scenarioOptimizerDialog?.result?.optimizationReceipt;
     if (!receipt) return;
     void runWithBusy("scenario-optimizer-save-draft", async () => {
@@ -6758,6 +6823,7 @@ function ProjectApp() {
   };
 
   const applyScenarioOptimization = () => {
+    recordCommand("optimizerApply");
     void runWithBusy(
       "scenario-optimizer-apply",
       async () => {
@@ -7695,6 +7761,7 @@ function ProjectApp() {
   };
 
   const confirmScenarioToProject = () => {
+    recordCommand("scenarioConvert");
     if (!scenarioToProjectConfirm || !scenarioToProjectConfirmChecked) return;
     const { scenarioId, saveAsPlan } = scenarioToProjectConfirm;
     void runWithBusy("scenario-convert-confirm", async () => {
@@ -7706,6 +7773,7 @@ function ProjectApp() {
   };
 
   const cancelScenarioToProjectConvert = () => {
+    recordCommand("scenarioCancel", "cancelled");
     setScenarioToProjectConfirm(null);
     setScenarioToProjectConfirmChecked(false);
   };
@@ -7786,14 +7854,22 @@ function ProjectApp() {
   }, [projectId]);
 
   const handleDownloadCurrentWorkspace = useCallback(async () => {
-    const workspaceDocument = await buildCurrentWorkspaceDocument();
-    downloadJsonFile(workspaceDocument, projectName);
+    const operationId = recordCommand("fileDownload");
+    try {
+      const workspaceDocument = await buildCurrentWorkspaceDocument();
+      downloadJsonFile(workspaceDocument, projectName);
+      recordCommand("fileDownload", "success", { operationId });
+    } catch (error) {
+      recordCommand("fileDownload", "error", { operationId, code: "CLIENT_ERROR" });
+      throw error;
+    }
   }, [buildCurrentWorkspaceDocument, downloadJsonFile, projectName]);
 
   const handleTimeDoctorFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
     event.target.value = "";
+    const operationId = recordCommand("hoursFile");
     setTimeDoctorImportParsing(true);
     setTimeDoctorImportError(null);
     setProjectImportMutationError(null);
@@ -7813,12 +7889,14 @@ function ProjectApp() {
       const sourceHash = await buildSha256Hex(csvText);
       const preview = buildTimeDoctorPreview(csvText, file.name, undefined, sourceHash);
       beginHoursReview(preview);
+      recordCommand("hoursFile", "success", { operationId });
       setTimeDoctorImportStep("tasks");
       setTimeDoctorEffectSummaryCollapsed(false);
       setTimeDoctorDecisionSearch({});
       setTimeDoctorPinnedTargetDecisionIdSet(new Set());
       setTimeDoctorConflictResolutionByKey({});
     } catch (error) {
+      recordCommand("hoursFile", "error", { operationId, code: "INVALID_INPUT" });
       console.error("Failed to build Time Doctor import preview", error);
       setTimeDoctorImportError("Не удалось разобрать CSV Time Doctor. Проверьте формат файла и попробуйте ещё раз.");
     } finally {
@@ -8032,11 +8110,22 @@ function ProjectApp() {
   };
 
   const handlePaymentFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const operationId = recordCommand("paymentFile", "started", { importKind: "payment-csv" });
     const file = event.target.files?.[0];
-    if (!file) return;
-    const csvText = await file.text();
-    const sourceHash = await buildSha256Hex(csvText);
-    const preview = { ...buildPaymentImportPreviewModel(csvText, file.name), sourceHash };
+    if (!file) { recordCommand("paymentFile", "cancelled", { operationId }); return; }
+    let preview;
+    try {
+      const csvText = await file.text();
+      const sourceHash = await buildSha256Hex(csvText);
+      preview = { ...buildPaymentImportPreviewModel(csvText, file.name), sourceHash };
+      recordCommand("paymentFile", preview.hasBlockingColumnIssues ? "rejected" : "success", {
+        operationId, importKind: "payment-csv", affected: preview.rowsImportable,
+        code: preview.hasBlockingColumnIssues ? "INVALID_INPUT" : undefined,
+      });
+    } catch (error) {
+      recordCommand("paymentFile", "error", { operationId, code: "INVALID_INPUT" });
+      throw error;
+    }
     setProjectImportMutationError(null);
     setPaymentImportPreview(preview);
     setPaymentImportStep("projects");
@@ -8053,6 +8142,7 @@ function ProjectApp() {
   };
 
   const updateTimeDoctorColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
+    recordCommand("importMap");
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
       if (prev.timeTracker) return buildTimeTrackerReviewPreview({
@@ -8076,6 +8166,7 @@ function ProjectApp() {
   };
 
   const updatePaymentColumnOverride = (role: ImportColumnRole, nextIndex: number | null) => {
+    recordCommand("importMap");
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
       return {
@@ -8098,6 +8189,7 @@ function ProjectApp() {
 
   const updateTimeDoctorNewResource = (resourceId: string, updates: Partial<TimeDoctorImportNewResource>) => {
     if ("matchedResourceId" in updates) {
+      recordCommand("importResolve", "started", { decision: "match-person" });
       const affected = new Set(timeDoctorPreview?.decisions.filter(d=>d.resourceId===resourceId).map(d=>d.selectedTargetTaskId));
       setHoursAnswers(old => ({ ...old, teams: Object.fromEntries(Object.entries(old.teams).filter(([id])=>!affected.has(id))),
         zero: old.zero.filter(id => id !== resourceId && id !== updates.matchedResourceId) }));
@@ -8143,6 +8235,15 @@ function ProjectApp() {
       >
     >
   ) => {
+    const decision = updates.collisionPolicy ?? updates.completionAction ??
+      (updates.include !== undefined ? updates.include ? "include" : "exclude"
+        : "selectedTargetTaskId" in updates ? "match-task"
+        : "selectedCatalogTaskTypeId" in updates ? "task-type"
+        : "createNewTaskConfirmed" in updates ? updates.createNewTaskConfirmed ? "create-task" : "reset"
+        : "collisionPolicy" in updates ? "reset" : undefined);
+    if (decision) recordCommand("importResolve", "started", {
+      decision, importKind: timeDoctorPreview?.timeTracker ? "time-tracker" : "time-doctor",
+    });
     setTimeDoctorPreview(prev => {
       if (!prev) return prev;
       const hasTargetSelectionUpdate = Object.prototype.hasOwnProperty.call(
@@ -8212,6 +8313,7 @@ function ProjectApp() {
   };
 
   const refreshTimeDoctorCandidates = () => {
+    recordCommand("importCandidates");
     if (!timeDoctorPreview) return;
     const staleDecisionIds = new Set(
       buildTimeDoctorTargetDriftMap({
@@ -8243,11 +8345,13 @@ function ProjectApp() {
   };
 
   const updateTimeDoctorConflictResolution = (key: string, resolution: TimeDoctorCompletedResolution) => {
+    recordCommand("importResolve", "started", { decision: resolution });
     const taskId = timeDoctorCompletedConflicts.find(row => row.key === key)?.taskId;
     if (taskId) setTimeDoctorConflictResolutionByKey(prev => ({ ...prev, [taskId]: resolution }));
   };
 
   const updatePaymentImportProjectSelection = (projectKey: string, include: boolean) => {
+    recordCommand("importSelect", "started", { decision: include ? "include" : "exclude", importKind: "payment-csv" });
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
       const selected = new Set(prev.selectedProjectKeys);
@@ -8272,6 +8376,7 @@ function ProjectApp() {
   };
 
   const updatePaymentImportRoleAction = (personId: string, action: PaymentImportRoleAction) => {
+    recordCommand("importResolve", "started", { decision: action, importKind: "payment-csv" });
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
       return {
@@ -8293,6 +8398,7 @@ function ProjectApp() {
   };
 
   const updatePaymentImportRateAction = (importId: string, action: PaymentImportRateAction) => {
+    recordCommand("importResolve", "started", { decision: action, importKind: "payment-csv" });
     setPaymentImportPreview(prev => {
       if (!prev) return prev;
       return {
@@ -8341,6 +8447,7 @@ function ProjectApp() {
   };
 
   const openImportRollbackDialog = (entry: ProjectImportHistoryEntry) => {
+    recordCommand("undoCheck");
     setProjectImportMutationError(null);
     setImportRollbackDialog({ entry, step: 1 });
   };
@@ -9128,6 +9235,7 @@ function ProjectApp() {
     if (!hoursProposal || !timeDoctorPreview || projectReadOnly || projectScoped ||
       draftSession.current !== currentAccessSessionKey + "|" + projectId) return;
     const preview = timeDoctorPreview;
+    recordCommand("importConfirm", "started", { importKind: hoursProposal.entry.kind });
     try {
       if (!hoursUnknown && openDraft) {
         const signature=await buildSha256Hex(reviewStateText(hoursProposal.after,hoursProposal.entry.id));
@@ -9159,6 +9267,7 @@ function ProjectApp() {
   };
 
   const confirmTimeDoctorTasks = () => {
+    recordCommand("importTasks");
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasStaleTargets) return;
@@ -9183,6 +9292,7 @@ function ProjectApp() {
   };
 
   const confirmTimeDoctorStaff = () => {
+    recordCommand("importStaff");
     if (!timeDoctorPreview) return;
     if (timeDoctorPreview.hasBlockingColumnIssues) return;
     if (timeDoctorHasStaleTargets) return;
@@ -9207,6 +9317,7 @@ function ProjectApp() {
   };
 
   const confirmTimeDoctorResolve = () => {
+    recordCommand("importConfirm");
     if (!timeDoctorPreview) return;
     if (timeDoctorHasStaleTargets) {
       setTimeDoctorImportStep("tasks");
@@ -9222,6 +9333,7 @@ function ProjectApp() {
   };
 
   const backTimeDoctorResolve = () => {
+    recordCommand("importBack");
     if (!timeDoctorPreview) return;
     setTimeDoctorImportStep(
       buildTimeDoctorMaterializationPlan(timeDoctorPreview).newResources.length > 0 ? "staff" : "tasks"
@@ -9229,6 +9341,7 @@ function ProjectApp() {
   };
 
   const cancelTimeDoctorImport = () => {
+    recordCommand("importCancel", "cancelled");
     setHoursProposal(null);
     setTimeDoctorPreview(null);
     setTimeDoctorImportPreflight(false);
@@ -9244,6 +9357,7 @@ function ProjectApp() {
   };
 
   const confirmPaymentImportProjects = () => {
+    recordCommand("importConfirm");
     if (!paymentImportPreview) return;
     if (paymentImportPreview.hasBlockingColumnIssues) return;
     if (paymentImportPreview.selectedProjectKeys.length === 0) return;
@@ -9251,10 +9365,12 @@ function ProjectApp() {
   };
 
   const confirmPaymentImport = () => {
-    if (!paymentImportPreview) return;
-    if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
-    if (paymentImportPreview.people.some(person => !person.matchedResourceId)) return;
-    if (paymentImportPreview.rowsImportable === 0) return;
+    if (!paymentImportPreview || paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople
+      || paymentImportPreview.people.some(person => !person.matchedResourceId) || paymentImportPreview.rowsImportable === 0) {
+      recordCommand("importConfirm", "rejected", { importKind: "payment-csv", code: "INVALID_INPUT" });
+      return;
+    }
+    recordCommand("importConfirm", "started", { importKind: "payment-csv", decision: paymentImportMode, affected: paymentImportPreview.rowsImportable });
     void runWithBusy(
       "payment-import-apply",
       async () => {
@@ -9312,6 +9428,7 @@ function ProjectApp() {
   };
 
   const confirmPaymentMasterDataImport = () => {
+    recordCommand("importConfirm");
     if (!paymentImportPreview) return;
     if (paymentImportPreview.hasBlockingColumnIssues || paymentImportPreview.hasBlockingPeople) return;
     void runWithBusy(
@@ -9348,6 +9465,7 @@ function ProjectApp() {
   };
 
   const cancelPaymentImport = () => {
+    recordCommand("importCancel", "cancelled");
     setProjectImportMutationError(null);
     setPaymentImportPreview(null);
     setPaymentImportStep("projects");
@@ -9360,14 +9478,22 @@ function ProjectApp() {
       payload: unknown,
       importedFile?: { text: string; sourceHash: string; sizeBytes: number },
     ) => {
+      const action = importedFile ? "fileApply" : "workspaceRestore";
+      const operationId = recordCommand(action, "started", { phase: "restore" }, projectId);
       const restoreResult = importedFile
-        ? await applyPreflightedProjectWorkspaceText(importedFile.text, importedFile.sourceHash, projectId)
-        : await restoreProjectWorkspace(payload, projectId);
+        ? await applyPreflightedProjectWorkspaceText(importedFile.text, importedFile.sourceHash, projectId, operationId)
+        : await restoreProjectWorkspace(payload, projectId, operationId);
       if (!restoreResult.ok) {
+        recordCommand(action, "unknown", { operationId, phase: "restore" }, projectId);
         return restoreResult;
       }
 
-      const reloaded = await reloadWorkspaceFromServer();
+      const reloaded = await reloadWorkspaceFromServer().catch(error => {
+        recordCommand(action, "error", { operationId, phase: "readback", code: "SECTION_LOAD_FAILED" }, projectId);
+        throw error;
+      });
+      recordCommand(action, reloaded?.state ? "success" : "error", { operationId, phase: "readback",
+        projectRevision: reloaded?.revision.projectRevision, code: reloaded?.state ? undefined : "SECTION_LOAD_FAILED" }, projectId);
       if (!reloaded?.state) {
         return {
           ok: false as const,
@@ -9791,6 +9917,7 @@ function ProjectApp() {
 
   const saveAdministrativeWorkloadNorm = useCallback(
     (resource: Resource) => {
+      recordCommand("adminSave");
       const draft = getAdministrativeWorkloadDraft(resource.id);
       const effectiveDate = parseProjectDateKey(draft.effectiveDate);
       const projectStart = normalizeDate(projectStartDate);
@@ -10013,6 +10140,7 @@ function ProjectApp() {
   const beforeMoveInspectionScroll = useRef<{top:number;left:number}|null>(null);
   const [moveInspectionId,setMoveInspectionId] = useState<string | null>(null);
   const openTaskDrawer = useCallback((taskId: string) => {
+    recordCommand("taskOpen");
     setTaskPopupOpenId(taskId);
   }, []);
 
@@ -10123,6 +10251,7 @@ function ProjectApp() {
   );
 
   const handleOpenPlanningDataIssue = useCallback((target: PlanningDataTarget) => {
+    recordCommand("issueOpen");
     planningDataReturnRef.current = { dictTab, expandedResourceId, history: resourceHistoryOpen, rateDraft: target.kind === "rate" ? rateDrafts[target.id] : undefined };
     setPlanningDataNavigationError(null);
     setPeriodPlanningPreviewParked(true);
@@ -10147,6 +10276,7 @@ function ProjectApp() {
   }, [dictTab, expandedResourceId, resourceHistoryOpen, rateDrafts, resourceRates, setActiveTab, setDictTab, setExpandedResourceId]);
 
   const handleReturnToPlanningData = useCallback(() => {
+    recordCommand("issueReturn");
     setTaskPopupOpenId(null);
     setPlanningDataTarget(null);
     setPlanningDataNavigationError(null);
@@ -10343,13 +10473,14 @@ function ProjectApp() {
     resetProjectCalculationWorker("Экран проекта закрыт до завершения расчёта.");
   }, [resetProjectCalculationWorker, workspaceLoadKey]);
 
-  const runProjectCalculation = useCallback(async () => {
+  const runProjectCalculation = useCallback(async (automatic = false) => {
     if (isProjectArchived) return Promise.resolve();
     const previous = projectCalculationStateRef.current;
     const requestId = `project-calculation-${previous.inputRevision}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
     const started = startProjectCalculation(previous, requestId);
     if (started === previous || started.sourceRevision === null || !started.requestId) return;
-    const diagnosticOperationId = recordDiagnosticAction({ event: "planning.started", outcome: "started" }, projectId);
+    const diagnosticOperationId = automatic ? undefined
+      : recordDiagnosticAction({ event: "planning.started", action: "recalculate", outcome: "started" }, projectId);
     if (previous.requestId && previous.requestId !== started.requestId) {
       resetProjectCalculationWorker();
     }
@@ -10438,7 +10569,7 @@ function ProjectApp() {
       await waitForBrowserPaint();
       performance.mark("ganttbb:calculation-result-ready");
       recordDiagnostic({ event: "planning.finished", operationId: diagnosticOperationId,
-        outcome: latestProjectCalculationRequestRef.current === requestId ? "success" : "skipped",
+        action: automatic ? "background" : "recalculate", outcome: latestProjectCalculationRequestRef.current === requestId ? "success" : "skipped",
         durationMs: response.computeMs }, projectId);
       updateProjectCalculationState(current =>
         completeProjectCalculation({
@@ -10451,7 +10582,7 @@ function ProjectApp() {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Не удалось пересчитать проект. Повторите попытку.";
-      recordDiagnostic({ event: "planning.error", operationId: diagnosticOperationId, level: "error", outcome: "error", code: "CLIENT_ERROR" }, projectId);
+      recordDiagnostic({ event: "planning.error", action: automatic ? "background" : "recalculate", operationId: diagnosticOperationId, level: "error", outcome: "error", code: "CLIENT_ERROR" }, projectId);
       updateProjectCalculationState(current =>
         failProjectCalculation({ state: current, requestId, sourceRevision, error: message })
       );
@@ -10522,7 +10653,7 @@ function ProjectApp() {
     if (!isStateReady) return;
     if (autoRecalcRevisionRef.current === projectCalculationState.inputRevision) return;
     autoRecalcRevisionRef.current = projectCalculationState.inputRevision;
-    void runProjectCalculation();
+    void runProjectCalculation(true);
   }, [isStateReady, projectCalculationState.inputRevision, runProjectCalculation]);
 
   useEffect(() => {
@@ -10779,6 +10910,7 @@ function ProjectApp() {
   useEffect(() => {
     const currentSnapshot = createSnapshotRef.current();
     if (isApplyingHistoryRef.current) {
+      takeDiagnosticEdits();
       historySnapshotRef.current = currentSnapshot;
       isApplyingHistoryRef.current = false;
       return;
@@ -10788,11 +10920,9 @@ function ProjectApp() {
       const sectionChanges = buildSectionChanges(previousSnapshot, currentSnapshot);
       if (sectionChanges.length > 0) {
         const scopeHistory = historyRef.current[activeHistoryScope];
-        scopeHistory.past.push({
-          scope: activeHistoryScope,
-          changes: sectionChanges,
-          createdAt: Date.now(),
-        });
+        const historyEntry = { scope: activeHistoryScope, changes: sectionChanges, createdAt: Date.now() };
+        historyOperations.current.set(historyEntry, takeDiagnosticEdits());
+        scopeHistory.past.push(historyEntry);
         if (scopeHistory.past.length > MAX_HISTORY_ENTRIES_PER_SCOPE) {
           scopeHistory.past.splice(0, scopeHistory.past.length - MAX_HISTORY_ENTRIES_PER_SCOPE);
         }
@@ -10816,6 +10946,7 @@ function ProjectApp() {
       let hasApplied = false;
       let diagnosticApplied = 0;
       let diagnosticSkipped = 0;
+      let actionIds: string[] | undefined;
 
       while (sourceStack.length > 0) {
         const entry = sourceStack.pop();
@@ -10826,12 +10957,13 @@ function ProjectApp() {
         targetStack.push(entry);
         nextSnapshot = result.nextSnapshot;
         if (result.appliedChanges.length > 0) {
+          actionIds = historyOperations.current.get(entry);
           hasApplied = true;
           break;
         }
       }
 
-      recordDiagnosticAction({ event: "history.finished", direction, scope: activeHistoryScope,
+      recordDiagnosticAction({ event: "history.finished", action: direction, direction, actionIds, scope: activeHistoryScope,
         outcome: !hasApplied ? "skipped" : diagnosticSkipped ? "partial" : "success",
         appliedCount: diagnosticApplied, skippedCount: diagnosticSkipped }, projectId);
       if (!hasApplied) return;
@@ -11583,6 +11715,7 @@ function ProjectApp() {
   };
 
   const addTaskSegment = (taskId: string) => {
+    recordCommand("taskSplit");
     const task = tasksData.find(item => item.id === taskId);
     if (!task) return;
     const nextSegments = appendTaskSegmentModel({
@@ -11855,15 +11988,18 @@ function ProjectApp() {
 
   const shiftTasksByDelta = useCallback((taskIds: Set<string>, deltaDays: number) => {
     if (deltaDays === 0 || taskIds.size === 0) return;
+    recordCommand("autoShift", "started", { shiftDays: deltaDays, affected: taskIds.size });
     setTasksData(prevTasks => shiftTasksByCalendarDays(prevTasks, taskIds, deltaDays, { assignments, workNorms }));
   }, [setTasksData, assignments, workNorms]);
 
   const pinTasksToCurrentStartDates = useCallback((taskIds: Set<string>) => {
+    recordCommand("taskPin");
     if (taskIds.size === 0) return;
     setTasksData(prevTasks => pinTasksToCurrentSchedule(prevTasks, taskIds, tasks));
   }, [setTasksData, tasks]);
 
   const applyEpicTimingChange = useCallback((epicId: string, nextStart: Date) => {
+    recordCommand("epicMove");
     const epic = tasks.find(item => item.id === epicId);
     if (!epic || !epic.isParent) return false;
 
@@ -11953,6 +12089,7 @@ function ProjectApp() {
     });
 
     if (flowDecision.kind === "blocked") {
+      recordCommand("taskMove", "rejected", { code: "MOVE_BLOCKED" });
       setMoveBlockedInfo({ taskId, proposedStart: nextStart, reasons: flowDecision.reasons });
       return false;
     }
@@ -12014,6 +12151,8 @@ function ProjectApp() {
 
   const confirmChainMove = useCallback((applyChain: boolean) => {
     if (!chainMovePrompt) return;
+    recordCommand(applyChain ? "moveChain" : chainMovePrompt.scope === "epic" ? "epicMove" : "moveDirect",
+      "started", { shiftDays: chainMovePrompt.deltaDays });
     const { taskId, changes, deltaDays, segments } = chainMovePrompt;
     if (chainMovePrompt.scope === "epic") {
       const epicLeafTaskIds = new Set(chainMovePrompt.epicLeafTaskIds ?? []);
@@ -12209,6 +12348,7 @@ function ProjectApp() {
   };
 
   const applyEpicAssigneeReplacement = (preview: EpicAssigneeReplacementPreview) => {
+    recordCommand("epicAssign");
     const result = applyEpicAssigneeReplacementCore({ preview, tasks: tasksData, assignments });
     if (result.status === "applied") {
       updateWorkspaceDomain((previous) => ({
@@ -12221,6 +12361,7 @@ function ProjectApp() {
   };
 
   const undoEpicAssigneeReplacement = (undoToken: EpicAssigneeReplacementUndoToken) => {
+    recordCommand("epicUndo");
     const result = undoEpicAssigneeReplacementCore({ undoToken, tasks: tasksData, assignments });
     if (result.status === "undone") {
       updateWorkspaceDomain((previous) => ({
@@ -12340,6 +12481,7 @@ function ProjectApp() {
   };
 
   const confirmTaskBulkDuplicate = () => {
+    recordCommand("taskDuplicate");
     if (!taskBulkDuplicatePrompt) return;
 
     const sourceTask = tasksData.find((task) => task.id === taskBulkDuplicatePrompt.taskId);
@@ -12612,6 +12754,7 @@ function ProjectApp() {
   };
 
   const createEpicFromTemplate = () => {
+    recordCommand("epicCreate");
     const template = epicTemplates.find((item) => item.id === epicTemplateToCreateId);
     if (!template) {
       setEpicCreateError("Выберите тип эпика.");
@@ -12638,6 +12781,7 @@ function ProjectApp() {
   };
 
   const openDuplicateEpicCreation = (sourceEpic: Task) => {
+    recordCommand("epicDuplicate");
     try {
       const draft = buildDuplicateEpicCreationDraft({
         sourceEpic,
@@ -12867,6 +13011,7 @@ function ProjectApp() {
   };
 
   const applyRateDraft = (resourceId: string) => {
+    recordCommand("rateSave");
     const draft = rateDrafts[resourceId];
     if (!draft) return;
     const rate = parseFloat(draft.rate);
@@ -12889,6 +13034,7 @@ function ProjectApp() {
   };
 
   const applyLoadDraft = (resourceId: string) => {
+    recordCommand("loadSave");
     const draft = loadDrafts[resourceId];
     if (!draft) return;
     const parsed = parseWorkHoursInput(draft.load);
@@ -12914,6 +13060,7 @@ function ProjectApp() {
   };
 
   const applyPaymentDraft = (resourceId: string) => {
+    recordCommand("paymentSave");
     const draft = paymentDrafts[resourceId];
     if (!draft) return;
     const amount = parseFloat(draft.amount);
@@ -13069,6 +13216,7 @@ function ProjectApp() {
   const confirmCrewHistoryChange = () => {
     if (!crewHistoryConfirm) return;
     const { kind, mode, entryId, updates, resourceId } = crewHistoryConfirm;
+    recordCommand("crewConfirm", "started", { decision: mode === "delete" ? "delete" : "save", entity: kind === "rate" ? "resourceRates" : kind === "load" ? "resourceLoads" : "resourcePayments" });
     if (mode === "update" && updates) {
       if (kind === "rate") {
         updateResourceRateEntry(entryId as string, updates as Partial<ResourceRateEntry>);
@@ -13151,6 +13299,7 @@ function ProjectApp() {
       await drainPendingProjectWrites();
       const deletePreflight = await loadResourceSafetyPreflight(resourceId, projectId);
       if (deletePreflight.kind !== "delete") throw new Error("Некорректный ответ проверки удаления.");
+      if (!deletePreflight.canApply) recordCommand("resourceBlocked", "rejected", { code: "RESOURCE_DELETE_BLOCKED" });
       let mergePreflight: ResourceMergePreflight | null = null;
       if (!deletePreflight.canApply && suggestedTargetId) {
         const candidate = await loadResourceSafetyPreflight(resourceId, projectId, suggestedTargetId);
@@ -13171,6 +13320,7 @@ function ProjectApp() {
   };
 
   const refreshResourceMergePreflight = async (resourceId: string, targetResourceId: string) => {
+    recordCommand("resourceTarget");
     setResourceDeletePrompt(prev =>
       prev?.resourceId === resourceId
         ? { ...prev, targetResourceId, mergePreflight: null, loading: true, error: null }
@@ -13180,6 +13330,7 @@ function ProjectApp() {
       await drainPendingProjectWrites();
       const preflight = await loadResourceSafetyPreflight(resourceId, projectId, targetResourceId);
       if (preflight.kind !== "merge") throw new Error("Некорректный ответ проверки объединения.");
+      if (!preflight.canApply) recordCommand("resourceBlocked", "rejected", { code: "RESOURCE_MERGE_BLOCKED" });
       setResourceDeletePrompt(prev =>
         prev?.resourceId === resourceId && prev.targetResourceId === targetResourceId
           ? { ...prev, mergePreflight: preflight, loading: false }
@@ -13236,6 +13387,7 @@ function ProjectApp() {
   };
 
   const deactivateResource = (resourceId: string) => {
+    recordCommand("resourceDeactivate");
     updateResource(resourceId, { isActive: false });
     setResourceDeletePrompt(null);
   };
@@ -13265,6 +13417,7 @@ function ProjectApp() {
 
 
   const addCalendarException = (resourceId: string) => {
+    recordCommand("calendarException");
     const newException: CalendarException = {
       id: `ex-${Date.now()}`,
       startDate: new Date(),
@@ -13312,6 +13465,7 @@ function ProjectApp() {
   };
 
   const deleteCalendarException = (resourceId: string, exceptionId: string) => {
+    recordCommand("calendarException");
     const calendar = getResourceCalendar(resourceId, new Date());
     updateResourceCalendar(resourceId, {
       exceptions: calendar.exceptions.filter(exception => exception.id !== exceptionId),
@@ -13329,6 +13483,7 @@ function ProjectApp() {
     level: number,
     isEpic: boolean = false
   ) => {
+    recordCommand("taskInsert");
     // Находим задачи на том же уровне (в той же группе и с тем же родителем)
     const siblingTasks = tasksData.filter(t => 
       t.groupId === groupId && t.parentId === parentId
@@ -13698,6 +13853,7 @@ function ProjectApp() {
   }, []);
 
   const moveTask = useCallback((taskId: string, target: TaskDropTarget | null) => {
+    recordCommand("taskMove");
     if (!target) return;
 
     const nextTasks = buildMovedTaskSnapshot(tasksData, taskId, target);
@@ -13762,6 +13918,7 @@ function ProjectApp() {
     deleteChildren: boolean = true,
     dependencyDecision: "remove" | "bridge" = "remove"
   ) => {
+    recordCommand("taskDelete");
     const removedTaskIds = deleteChildren ? collectTaskAndDescendantIds(taskId) : new Set([taskId]);
     const sourceTasks = deleteChildren
       ? tasksData
@@ -14179,6 +14336,7 @@ function ProjectApp() {
     groupId: string,
     dependencyDecision: "remove" | "bridge" = "remove"
   ) => {
+    recordCommand("groupDelete");
     const groupTaskIds = new Set(tasksData.filter(task => task.groupId === groupId).map(task => task.id));
     const cleanedTasks = applyTaskRemovalDependencyDecision(tasksData, groupTaskIds, dependencyDecision);
 
@@ -14188,6 +14346,7 @@ function ProjectApp() {
   };
 
   const moveGroupTasksTo = (sourceGroupId: string, targetGroupId: string) => {
+    recordCommand("groupMove");
     const targetRootTasks = tasksData.filter(
       task => task.groupId === targetGroupId && task.parentId === null
     );
@@ -14209,6 +14368,7 @@ function ProjectApp() {
   };
 
   const ungroupGroupTasks = (group: Group) => {
+    recordCommand("groupUngroup");
     const timestamp = Date.now();
     const nextOrder =
       groups.length > 0 ? Math.max(...groups.map(item => item.order)) + 1 : 0;
@@ -14324,6 +14484,7 @@ function ProjectApp() {
   };
 
   const promoteTaskToEpicAndAddChild = (taskId: string) => {
+    recordCommand("epicPromote");
     const task = tasksData.find(item => item.id === taskId);
     if (!task || task.isParent || task.level !== 0) return;
     createSubtaskForParent(taskId);
@@ -15795,6 +15956,7 @@ function ProjectApp() {
       : "Без буфера";
 
   const applyDeadlinePolicyDraft = () => {
+    recordCommand("schedulePolicy");
     const nextMode = deadlinePolicyDraftMode;
     setPlanningPolicy((previous) => ({
       ...previous,
@@ -15805,6 +15967,7 @@ function ProjectApp() {
   };
 
   const clearDeadlinePolicyDraft = () => {
+    recordCommand("schedulePolicy");
     setPlanningPolicy(previous => ({
       ...previous,
       deadlineBufferMode: "none",
@@ -15904,6 +16067,7 @@ function ProjectApp() {
   };
 
   const applyProjectToTodayTeamInterval = () => {
+    recordCommand("interval");
     const interval = buildProjectToTodayInterval(projectStartDate);
     setTeamIntervalStart(interval.start);
     setTeamIntervalEnd(interval.end);
@@ -15966,6 +16130,7 @@ function ProjectApp() {
   };
 
   const applyAnalyticsRoleSelection = () => {
+    recordCommand("analytics");
     if (analyticsRoleDraftIds.length === 0) return;
     setAnalyticsRoleIds(analyticsRoleDraftIds);
     setAnalyticsRolePopupOpen(false);
@@ -15987,6 +16152,7 @@ function ProjectApp() {
   };
 
   const applyAnalyticsResourceSelection = () => {
+    recordCommand("analytics");
     if (analyticsResourceDraftIds.length === 0) return;
     setAnalyticsResourceIds(analyticsResourceDraftIds);
     setAnalyticsResourcePopupOpen(false);
@@ -16113,6 +16279,7 @@ function ProjectApp() {
   };
 
   const applyTaskViewFilter = () => {
+    recordCommand("filter");
     setGanttGroupFilterIds(ganttGroupFilterDraftIds);
     setGanttGroupFilterImplicitAll(ganttGroupFilterDraftImplicitAll);
     setGanttResourceFilterIds(ganttResourceFilterDraftIds);
@@ -16140,6 +16307,7 @@ function ProjectApp() {
   };
 
   const createTaskFromTimeline = () => {
+    recordCommand("taskInsert");
     if (!timelineCreateTaskGroupId) {
       setTimelineCreateTaskError("Выберите группу для новой задачи.");
       return;
@@ -16154,6 +16322,7 @@ function ProjectApp() {
   };
 
   const resetAnalyticsInterval = () => {
+    recordCommand("interval");
     const startDate = projectStartDate;
     const endDate = projectRollup.deadlineDate ?? startDate;
     setAnalyticsIntervalStart(new Date(startDate));
@@ -16241,6 +16410,7 @@ function ProjectApp() {
   }, []);
 
   const confirmProjectStartDateChange = useCallback(() => {
+    recordCommand("projectChangeStart");
     if (!projectStartChangeConfirm) return;
 
     const syncedDefaults = syncProjectStartDateDefaults({
@@ -16805,6 +16975,7 @@ function ProjectApp() {
   }, [compareTableValues]);
 
   const toggleTableSort = (tableId: string, columnKey: string) => {
+    recordCommand("sort");
     setTableSorts(prev => {
       const current = prev[tableId];
       if (!current || current.key !== columnKey) {
@@ -16878,6 +17049,7 @@ function ProjectApp() {
   };
 
   const applyBudgetTableMultiFilter = () => {
+    recordCommand("filter");
     if (!budgetTableFilterPopover || budgetTableFilterPopover.variant !== "multi") return;
     updateTableFilter(
       "budgetAssignments",
@@ -16888,6 +17060,7 @@ function ProjectApp() {
   };
 
   const clearBudgetTableFilter = () => {
+    recordCommand("filter");
     if (!budgetTableFilterPopover) return;
     updateTableFilter("budgetAssignments", budgetTableFilterPopover.columnKey, "");
     setBudgetTableFilterPopover(null);
@@ -17181,6 +17354,7 @@ function ProjectApp() {
   };
 
   const handlePaymentReconciliationPeriodModeChange = (mode: PaymentReconciliationPeriodMode) => {
+    recordCommand("paymentReview");
     setPaymentReconciliationPeriodMode(mode);
 
     if (mode === "custom") {
@@ -21626,6 +21800,7 @@ function ProjectApp() {
       : null;
   const resumeHoursDraft = async (id:string) => {
     if (projectReadOnly || projectScoped || hoursUnknown) return;
+    const operationId = recordCommand("importDraft");
     try {
       await draftWrites.current.catch(()=>{});
       const draft=await hoursDraftRequest<HoursDraft>(projectId,"GET",id);
@@ -21639,8 +21814,12 @@ function ProjectApp() {
           await buildSha256Hex(reviewStateText(loaded.state,entryId))===signature){
           draftSession.current=currentAccessSessionKey+"|"+projectId;
           await queueDraft(draft,true);
+          recordCommand("importDraft", "success", { operationId, phase: "readback", projectRevision: revision });
           setHoursNotice("Импорт подтверждён повторным чтением. Версия "+revision);
-        } else setHoursNotice("Не удалось подтвердить запись по истории. Повторная отправка отключена.");
+        } else {
+          recordCommand("importDraft", "unknown", { operationId, phase: "readback", projectRevision: loaded?.revision.projectRevision });
+          setHoursNotice("Не удалось подтвердить запись по истории. Повторная отправка отключена.");
+        }
         return;
       }
       const domain=snapshot.domain;
@@ -21661,8 +21840,14 @@ function ProjectApp() {
       setTimeDoctorImportStep(restored.invalidated || snapshot.projectRevision!==draft.revision ? "tasks" : draft.step);
       setTimeDoctorDecisionSearch({});
       setProjectImportMutationError(null);
+      recordCommand("importDraft", restored.invalidated ? "partial" : "success", {
+        operationId, phase: "restore", conflicts: restored.invalidated, projectRevision: snapshot.projectRevision,
+      });
       setHoursNotice("Черновик восстановлен. Повторно проверить строк · "+restored.invalidated+" "+[...new Set(Object.values(restored.invalid))].join(", "));
-    } catch(error) { setHoursNotice(error instanceof Error ? error.message : "Черновик недоступен"); }
+    } catch(error) {
+      recordCommand("importDraft", "error", { operationId, phase: "restore", code: "RESTORE_FAILED" });
+      setHoursNotice(error instanceof Error ? error.message : "Черновик недоступен");
+    }
   };
 
   const chainMoveTask =
@@ -24023,7 +24208,7 @@ function ProjectApp() {
               </div>
               <div className="flex justify-end gap-3">
                 <button
-                  onClick={() => setResourceOverloadWarning(null)}
+                  onClick={() => { recordCommand("moveOverload", "cancelled"); setResourceOverloadWarning(null); }}
                   className="px-4 py-2 border border-brand-gray rounded hover:bg-surface-soft transition-colors text-sm"
                 >
                   Отмена
@@ -24032,6 +24217,7 @@ function ProjectApp() {
                   onClick={() => {
                     const warning = resourceOverloadWarning;
                     if (!warning) return;
+                    recordCommand("moveOverload", "success");
                     setResourceOverloadWarning(null);
                     if (warning.followUp.kind === "confirm-chain") {
                       setChainMovePrompt({
@@ -24185,7 +24371,7 @@ function ProjectApp() {
                 Переместить всю цепочку
               </button>
               <button
-                onClick={() => setChainMovePrompt(null)}
+                onClick={() => { recordCommand("moveChain", "cancelled"); setChainMovePrompt(null); }}
                 className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
               >
                 Отменить
@@ -25009,7 +25195,7 @@ function ProjectApp() {
               )}
               <div className="flex justify-end gap-3">
                 <button
-                  onClick={() => setCrewHistoryConfirm(null)}
+                  onClick={() => { recordCommand("crewCancel", "cancelled"); setCrewHistoryConfirm(null); }}
                   className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"
                 >
                   Отмена
@@ -25044,7 +25230,7 @@ function ProjectApp() {
             aria-modal="true"
             aria-labelledby="resource-safety-dialog-title"
             onKeyDown={event => {
-              if (event.key === "Escape" && !resourceDeletePrompt.loading) setResourceDeletePrompt(null);
+              if (event.key === "Escape" && !resourceDeletePrompt.loading) { recordCommand("resourceCancel", "cancelled"); setResourceDeletePrompt(null); }
             }}
           >
             <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-lg bg-white p-5 shadow-xl sm:p-6">
@@ -25163,7 +25349,7 @@ function ProjectApp() {
               <div className="flex flex-wrap justify-end gap-2">
                 <button
                   ref={resourceSafetyCancelButtonRef}
-                  onClick={() => setResourceDeletePrompt(null)}
+                  onClick={() => { recordCommand("resourceCancel", "cancelled"); setResourceDeletePrompt(null); }}
                   disabled={resourceDeletePrompt.loading}
                   autoFocus
                   className="px-4 py-2 bg-surface-muted text-brand-black rounded border border-brand-gray hover:bg-white transition-colors text-sm"

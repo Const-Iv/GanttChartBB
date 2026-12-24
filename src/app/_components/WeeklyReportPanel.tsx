@@ -1,4 +1,5 @@
 "use client";
+import { recordCommand } from "@/lib/diagnostics";
 
 import { LockedControl } from "@/app/_components/ProjectAccess";
 import { READ_ONLY_MESSAGE } from "@/lib/projectAccess";
@@ -305,10 +306,12 @@ export default function WeeklyReportPanel({
   };
 
   const handleSaveGeneratedReport = () => {
+    recordCommand("reportSave");
     syncGeneratedEntry(generatedDraftEntry);
   };
 
   const handleApplyRecommendations = () => {
+    recordCommand("reportBuild");
     if (!editableGeneratedEntry?.snapshot) return;
     syncGeneratedEntry({
       ...editableGeneratedEntry,
@@ -415,15 +418,18 @@ export default function WeeklyReportPanel({
   };
 
   const handleFillCourseLineConfig = () => {
+    recordCommand("reportBuild");
     onWeeklyReportLineConfigChange(defaultCourseLineConfig);
   };
 
   const handleImportLegacyFile = async (file: File) => {
+    const operationId = recordCommand("reportImport");
     setImportError(null);
     try {
       const content = await file.text();
       const importedEntries = parseLegacyWeeklyArchive(content, reportingPeriods);
       if (importedEntries.length === 0) {
+        recordCommand("reportImport", "rejected", { operationId, code: "INVALID_INPUT" });
         setImportError("Не удалось распознать weekly-секции в выбранном markdown.");
         return;
       }
@@ -443,17 +449,21 @@ export default function WeeklyReportPanel({
         setSelectedHistoryEntryId(latestImported.id);
         setSelectedWeekId(latestImported.periodId);
       }
+      recordCommand("reportImport", "success", { operationId, affected: importedEntries.length });
     } catch (error) {
+      recordCommand("reportImport", "error", { operationId, code: "CLIENT_ERROR" });
       setImportError(error instanceof Error ? error.message : "Не удалось импортировать legacy markdown.");
     }
   };
 
   const handleOpenHistoryEntry = (entry: WeeklyReportHistoryEntry) => {
+    recordCommand("reportOpen");
     setSelectedHistoryEntryId(entry.id);
     setSelectedWeekId(entry.periodId);
   };
 
   const handleDownloadWeekly = () => {
+    recordCommand("reportDownload");
     const entryToDownload = previewEntry;
     if (!entryToDownload) return;
     if (!selectedHistoryEntry && generatedDraftEntry) {
@@ -464,6 +474,7 @@ export default function WeeklyReportPanel({
   };
 
   const handleDownloadArchive = () => {
+    recordCommand("reportArchive");
     const entries = !selectedHistoryEntry && generatedDraftEntry
       ? upsertWeeklyReportHistoryEntry(weeklyReportHistory, generatedDraftEntry)
       : weeklyReportHistory;
@@ -473,11 +484,13 @@ export default function WeeklyReportPanel({
   };
 
   const handleDownloadHistoryEntry = (entry: WeeklyReportHistoryEntry) => {
+    recordCommand("reportDownload");
     const filename = `${sanitizeFilename(snapshot.projectName)}-weekly-${entry.periodId}.md`;
     buildDownload(filename, entry.markdown);
   };
 
   const handleDownloadHistoryCleanText = (entry: WeeklyReportHistoryEntry) => {
+    recordCommand("reportDownload");
     const filename = `${sanitizeFilename(snapshot.projectName)}-weekly-${entry.periodId}-clean.txt`;
     buildDownload(filename, buildWeeklyCleanText(entry.markdown), "text/plain;charset=utf-8");
   };

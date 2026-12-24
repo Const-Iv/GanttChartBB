@@ -1173,8 +1173,16 @@ test("PR smoke: unified period optimizer restores and applies the checked previe
     await page.getByTestId("period-planning-preview").click();
     optimizerWorkspace = page.getByTestId("planning-optimization-workspace");
     await expect(optimizerWorkspace.getByText(/^Расчёт завершён\./)).toBeVisible({ timeout: 90_000 });
+    // The first availability response can race the view save that temporarily disables rollback.
+    const savedAfterApply = page.waitForResponse(response => {
+      const url = new URL(response.url());
+      return url.pathname.endsWith("/api/state") && url.searchParams.get("projectId") === workspace.projectId
+        && ["PATCH", "POST"].includes(response.request().method());
+    });
     await optimizerWorkspace.getByRole("button", { name: "Применить вариант" }).click();
     await expect(optimizerWorkspace).toBeHidden({ timeout: 60_000 });
+    expect((await savedAfterApply).ok()).toBe(true);
+    await expect(page.getByTestId("workspace-save-status-label")).toHaveText("Сохранено");
     await expect(page.getByTestId("period-rollback-notice")).toBeEnabled();
     await page.getByTestId("period-rollback-notice").click();
     await expect(rollbackDialog.getByRole("button", { name: "Отменить применение", exact: true })).toBeEnabled();
@@ -1835,6 +1843,8 @@ test("PR smoke: gantt/timeline toolbar keeps two rows and helicopter timeline co
     await expect(expandAllButton).toBeDisabled();
 
     await expect(page.getByTestId("workspace-save-status")).toHaveCount(0);
+    // The earlier heatmap toggle has its own debounced view write. Measure collapse only after it settles.
+    await expect(page.getByTestId("workspace-save-status-segment")).toHaveAttribute("data-save-status", "saved");
     const collapseBaseline = await loadQaProjectState(page, workspace.projectId);
     const collapseBaselineRevision = requireQaRevision(collapseBaseline);
 
@@ -3176,7 +3186,10 @@ test("PR smoke: time doctor keeps 28 source rows truthful on desktop and 390px",
     await expect(forecast.getByText(/9\.9\.9 Новая QA задача/)).toBeVisible();
 
     const conflictDetails = await expandTimeDoctorDecisionRow(page, "05.07.26");
-    await conflictDetails.getByRole("checkbox", { name: /5\.1\.7 QA импорт/ }).check();
+    const includeConflict = conflictDetails.getByRole("checkbox", { name: /5\.1\.7 QA импорт/ });
+    // The controlled checkbox is reconciled with the recalculated preview after the click.
+    if (!(await includeConflict.isChecked())) await includeConflict.click();
+    await expect(includeConflict).toBeChecked();
     const collisionPolicy = conflictDetails.locator('select:has(option[value="sum"])');
     await collisionPolicy.selectOption("sum");
     for (const label of ["Входящее", "Текущее", "Итог", "Дельта"]) {

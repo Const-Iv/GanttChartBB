@@ -351,7 +351,9 @@ describe("api method fallback", () => {
   it("returns success result for workspace restore", async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse({ ok: true }));
 
-    const result = await restoreProjectWorkspace({ version: 2, state: {} }, "project-7");
+    const operationId = "11111111-1111-4111-8111-111111111111";
+    const result = await restoreProjectWorkspace({ version: 2, state: {} }, "project-7", operationId);
+    expect(new Headers(fetchMock.mock.calls[0]?.[1]?.headers).get("x-diagnostic-operation")).toBe(operationId);
 
     expect(result).toEqual({ ok: true, rateNormalizations: [] });
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -470,7 +472,8 @@ describe("api method fallback", () => {
 
     const preflight = await preflightProjectWorkspaceText(rawText, "project-import");
     expect(preflight.ok).toBe(true);
-    const applied = await applyPreflightedProjectWorkspaceText(rawText, "a".repeat(64), "project-import");
+    const operationId = "22222222-2222-4222-8222-222222222222";
+    const applied = await applyPreflightedProjectWorkspaceText(rawText, "a".repeat(64), "project-import", operationId);
     expect(applied.ok).toBe(true);
 
     expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/workspace-import?projectId=project-import");
@@ -481,6 +484,7 @@ describe("api method fallback", () => {
     expect(fetchMock.mock.calls[1]?.[1]?.body).toBe(rawText);
     expect(fetchMock.mock.calls[1]?.[1]?.credentials).toBe("include");
     const applyHeaders = new Headers(fetchMock.mock.calls[1]?.[1]?.headers);
+    expect(applyHeaders.get("x-diagnostic-operation")).toBe(operationId);
     expect(applyHeaders.get("x-workspace-import-mode")).toBe("apply");
     expect(applyHeaders.get("x-workspace-source-sha256")).toBe("a".repeat(64));
     expect(applyHeaders.get("content-encoding")).toBeNull();

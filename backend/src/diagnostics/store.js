@@ -5,6 +5,8 @@ const constants = require("node:fs").constants;
 const path = require("node:path");
 const crypto = require("node:crypto");
 const readline = require("node:readline");
+const { background } = require("./actions");
+const { createReport } = require("./report");
 const { sanitizeEvent, safeRelease } = require("./schema");
 
 const DAY = 86400000;
@@ -50,7 +52,7 @@ const inventory = async (directory) => {
 };
 
 const createDiagnosticStore = ({ directory, release = "unknown", now = Date.now,
-  minFreeBytes = 10_000_000_000, statfs = fs.statfs, maxAgeMs = 7 * DAY,
+  minFreeBytes = 10_000_000_000, statfs = fs.statfs, maxAgeMs = 30 * DAY,
   eventQuota = 192 * 1024 * 1024, errorQuota = 64 * 1024 * 1024, fileBytes = MAX_FILE_BYTES } = {}) => {
   const queue = [];
   const active = {};
@@ -58,16 +60,25 @@ const createDiagnosticStore = ({ directory, release = "unknown", now = Date.now,
   const actorSalt = crypto.randomBytes(32);
   let running = null;
   let closed = false;
+  let closing = false;
   let initialized = false;
   let lastMaintenance = 0;
   let lastStatus = 0;
   let sequence = 0;
+  const counters = new Map();
+  let lastCount = now();
+  const count = (action, failed) => {
+    if (!directory || closed || !background.has(action)) return;
+    const key = failed ? "failed:" + action : action;
+    counters.set(key, (counters.get(key) ?? 0) + 1);
+  };
   let reportedDrops = 0;
   let reportedRetention = 0;
+  let recoveryPending = false;
   const health = { state: directory ? "starting" : "disabled", dropped: 0, written: 0, lastFailure: null,
     lastSuccessAt: null, retentionRemoved: 0, retentionThrough: null, bootId, serverRelease: safeRelease(release) };
   const status = () => ({ ...health, queued: queue.length });
-  const drop = (code, count = 1) => { health.dropped += count; health.state = "degraded"; health.lastFailure = code; };
+  const drop = (code, count = 1) => { recoveryPending = true; health.dropped += count; health.state = "degraded"; health.lastFailure = code; };
 
   const maintain = async () => {
     const files = await inventory(directory);
@@ -123,13 +134,30 @@ const createDiagnosticStore = ({ directory, release = "unknown", now = Date.now,
         drop("LOW_DISK", queue.length); queue.length = 0; await saveStatus(); return;
       }
       // A bounded batch lets API work continue while fs operations await completion.
+      if (now() - lastCount >= 60000 || closing) {
+        for (const [key, readCount] of counters) {
+          const failed = key.startsWith("failed:");
+          write({ event: "diagnostics.count", action: key.split(":").at(-1), readCount,
+            level: failed ? "warn" : "info", outcome: failed ? "rejected" : "success" });
+        }
+        lastCount = now();
+        counters.clear();
+      }
       const batch = queue.splice(0, MAX_QUEUE);
-      if (health.dropped !== reportedDrops || health.retentionRemoved !== reportedRetention) {
+      if (health.dropped !== reportedDrops || health.retentionRemoved !== reportedRetention || health.state === "degraded") {
         batch.unshift(sanitizeEvent({ event: "diagnostics.status", level: "warn", outcome: "unknown",
-          code: health.lastFailure ?? "BUFFER_OVERFLOW", dropped: health.dropped,
+          code: health.state === "degraded" || health.dropped !== reportedDrops ? health.lastFailure ?? "BUFFER_OVERFLOW" : "RETENTION", dropped: health.dropped,
           time: new Date(now()).toISOString(), receivedAt: new Date(now()).toISOString(),
-          serverRelease: safeRelease(release), operationId: bootId, sequence: ++sequence }));
+          serverRelease: safeRelease(release), operationId: crypto.randomUUID(), sequence: ++sequence }));
         reportedDrops = health.dropped; reportedRetention = health.retentionRemoved;
+      }
+      // Order recovery after the fault even when the clock advances between the two observations.
+      if (recoveryPending && batch.length < MAX_QUEUE) {
+        recoveryPending = false;
+        const time = new Date(now()).toISOString();
+        batch.push(sanitizeEvent({ event: "diagnostics.status", level: "warn", code: "SINK_RECOVERED",
+          outcome: "success", time, receivedAt: time, serverRelease: safeRelease(release),
+          operationId: crypto.randomUUID(), sequence: ++sequence }));
       }
       for (let index = 0; index < batch.length; index += 1) {
         const entry = batch[index];
@@ -178,7 +206,7 @@ const createDiagnosticStore = ({ directory, release = "unknown", now = Date.now,
       if (!entry || Buffer.byteLength(JSON.stringify(entry)) > MAX_EVENT_BYTES) { drop("BUFFER_OVERFLOW"); return; }
       if (entry.event === "client.error") {
         const duplicate = queue.find(item => item.event === entry.event && item.sessionId === entry.sessionId
-          && item.actorKey === entry.actorKey && item.projectKey === entry.projectKey && item.code === entry.code
+          && item.operationId === entry.operationId && item.actorKey === entry.actorKey && item.projectKey === entry.projectKey && item.code === entry.code
           && now() - Date.parse(item.receivedAt) < 5000);
         if (duplicate) { duplicate.repeatCount = (duplicate.repeatCount ?? 1) + 1; duplicate.lastTime = entry.time; return; }
       }
@@ -191,42 +219,80 @@ const createDiagnosticStore = ({ directory, release = "unknown", now = Date.now,
     } catch { drop("SINK_UNAVAILABLE"); }
   };
   write({ event: "runtime.started", outcome: "started", operationId: bootId });
-  return { write, flush, status, hashId,
+  return { write, flush, status, hashId, count,
     actorKey: value => typeof value === "string" ? crypto.createHmac("sha256", actorSalt).update(value).digest("hex") : undefined,
-    async close() { if (timer) clearInterval(timer); await flush(); await flush(); closed = true; },
+    async close() {
+      if (closing || closed) return;
+      closing = true;
+      if (timer) clearInterval(timer);
+      await flush();
+      write({ event: "runtime.stopped", outcome: "success", operationId: bootId });
+      await flush();
+      closed = true;
+    },
   };
 };
 
-// Read-only: never opens the business DB, writes a receipt, rotates or initializes storage.
-const queryDiagnostics = async ({ directory, from, to, project, request, operation, change, code, limit = 200 } = {}) => {
-  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("Limit must be between 1 and 1000");
-  for (const value of [project, change]) if (value !== undefined && !hashId("filter", value)) throw new Error("Invalid identity filter");
-  for (const value of [from, to]) if (value !== undefined && !Number.isFinite(Date.parse(value))) throw new Error("Invalid time filter");
-  const files = await inventory(directory);
-  if (files.reduce((sum, file) => sum + file.size, 0) > 256 * 1024 * 1024) throw new Error("Diagnostic scan budget exceeded");
-  const result = [];
-  let earliest = null; let latest = null; let invalidLines = 0; let matched = 0;
+async function* scan(directory, files, onInvalid) {
   for (const file of files) {
     const { handle } = await openOwnedFile(path.join(directory, file.name));
     try {
       const lines = readline.createInterface({ input: handle.createReadStream({ start: 0, autoClose: false }), crlfDelay: Infinity });
       for await (const line of lines) {
-        if (line.length > MAX_EVENT_BYTES) { invalidLines += 1; continue; }
+        if (line.length > MAX_EVENT_BYTES) { onInvalid(); continue; }
         let raw;
-        try { raw = JSON.parse(line); } catch { invalidLines += 1; continue; }
+        try { raw = JSON.parse(line); } catch { onInvalid(); continue; }
         if (raw.schema === HEADER) continue;
         const entry = sanitizeEvent(raw);
-        if (!entry?.receivedAt) { invalidLines += 1; continue; }
-        earliest = earliest === null || entry.receivedAt < earliest ? entry.receivedAt : earliest;
-        latest = latest === null || entry.receivedAt > latest ? entry.receivedAt : latest;
-        if (from && Date.parse(entry.receivedAt) < Date.parse(from) || to && Date.parse(entry.receivedAt) > Date.parse(to)
-          || project && entry.projectKey !== hashId("project", project) || change && entry.changeKey !== hashId("change", change)
-          || request && entry.requestId !== request || code && entry.code !== code
-          || operation && entry.operationId !== operation && !entry.actionIds?.includes(operation)) continue;
-        matched += 1;
-        if (result.length < limit) result.push(entry);
+        if (!entry?.receivedAt) { onInvalid(); continue; }
+        yield { entry, channel: file.channel };
       }
     } finally { await handle.close(); }
+  }
+}
+
+// Read-only: never opens the business DB, writes a receipt, rotates or initializes storage.
+const queryDiagnostics = async ({ directory, from, to, project, request, operation, change, code, actor, session, action, release, object, summary = false, limit = 200 } = {}) => {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error("Limit must be between 1 and 1000");
+  for (const value of [project, change]) if (value !== undefined && !hashId("filter", value)) throw new Error("Invalid identity filter");
+  for (const value of [from, to]) if (value !== undefined && !Number.isFinite(Date.parse(value))) throw new Error("Invalid time filter");
+  const files = await inventory(directory);
+  if (files.reduce((sum, file) => sum + file.size, 0) > 256 * 1024 * 1024) throw new Error("Diagnostic scan budget exceeded");
+  const projectKey = hashId("project", project);
+  const changeKey = hashId("change", change);
+  const objectKey = object && (/^[a-f0-9]{32}$/.test(object) ? object : hashId("object", object)?.slice(0, 32));
+  if (object !== undefined && !objectKey) throw new Error("Invalid object filter");
+  const report = summary ? createReport() : null;
+  const windows = { events: { earliest: null, latest: null }, errors: { earliest: null, latest: null } };
+  const result = [];
+  let earliest = null; let latest = null; let invalidLines = 0; let matched = 0;
+  // Writes may precede the browser batch in the journal. Resolve direct links in both directions first.
+  const related = new Set([operation]);
+  let linksLimited = false;
+  if (operation) {
+    for await (const { entry } of scan(directory, files, () => {})) {
+      if (project && entry.projectKey !== projectKey || !entry.actionIds?.length) continue;
+      if (related.size >= 512) { linksLimited = true; break; }
+      if (entry.operationId === operation) for (const id of entry.actionIds) related.add(id);
+      if (entry.operationId && entry.actionIds.includes(operation)) related.add(entry.operationId);
+    }
+  }
+  for await (const { entry, channel } of scan(directory, files, () => { invalidLines++; })) {
+    earliest = earliest === null || entry.receivedAt < earliest ? entry.receivedAt : earliest;
+    latest = latest === null || entry.receivedAt > latest ? entry.receivedAt : latest;
+    const window = windows[channel];
+    if (!window.earliest || entry.receivedAt < window.earliest) window.earliest = entry.receivedAt;
+    if (!window.latest || entry.receivedAt > window.latest) window.latest = entry.receivedAt;
+    if (from && Date.parse(entry.receivedAt) < Date.parse(from) || to && Date.parse(entry.receivedAt) > Date.parse(to)
+      || project && entry.projectKey !== projectKey || change && entry.changeKey !== changeKey
+      || actor && entry.actorKey !== actor || session && entry.sessionId !== session
+      || action && entry.action !== action || object && !entry.objects?.includes(objectKey)
+      || release && entry.serverRelease !== release && entry.clientRelease !== release
+      || request && entry.requestId !== request || code && entry.code !== code
+      || operation && !related.has(entry.operationId) && !entry.actionIds?.includes(operation)) continue;
+    report?.observe(entry);
+    matched += 1;
+    if (result.length < limit) result.push(entry);
   }
   let sink = { state: "unavailable" };
   try {
@@ -245,7 +311,7 @@ const queryDiagnostics = async ({ directory, from, to, project, request, operati
     } finally { await handle.close(); }
   } catch { /* A partial/stale status file must not turn history absence into a healthy claim. */ }
   return { events: result.sort((a, b) => a.receivedAt.localeCompare(b.receivedAt) || (a.sequence ?? 0) - (b.sequence ?? 0)), sink,
-    window: { earliest, latest }, matched, truncated: matched > limit, invalidLines,
+    window: { earliest, latest }, windows, summary: report?.finish(sink, invalidLines), matched, truncated: matched > limit || linksLimited, invalidLines,
     completeness: "bounded_history_not_proof_of_absence", clientEvents: "untrusted_observations",
     files: files.length, bytes: files.reduce((sum, file) => sum + file.size, 0) };
 };

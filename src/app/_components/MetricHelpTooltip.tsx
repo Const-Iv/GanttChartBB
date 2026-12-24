@@ -1,5 +1,6 @@
 "use client";
 
+import { recordCommand } from "@/lib/diagnostics";
 import { createPortal } from "react-dom";
 import {
   useEffect,
@@ -194,6 +195,7 @@ export default function MetricHelpTooltip({
             onClose();
             return;
           }
+          recordCommand("metric", "success");
           pinnedRef.current = true;
           onOpen();
         }}

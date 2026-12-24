@@ -1760,6 +1760,13 @@ export const loadProjectStateStaged = async (
     : callbacksOrOnShell ?? {};
   let lastCritical: ProjectStateBundle | null = null;
   const stagedRequestId = ++projectStateStagedRequestSequence;
+  let revisionOperation: string | undefined;
+  const revisionMismatch = (attempt: number) => {
+    if (!revisionOperation) revisionOperation = recordDiagnosticAction({ event: "client.action", action: "partialLoad",
+      outcome: "skipped", phase: "readback", code: "REVISION_CHANGED", attempt }, projectId);
+    else recordDiagnostic({ event: "client.error", action: "partialLoad", operationId: revisionOperation,
+      level: "error", outcome: "error", phase: "readback", code: "REVISION_CHANGED", attempt }, projectId);
+  };
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     const controller = new AbortController();
     const requestIdentity = `staged-${stagedRequestId}-${attempt}`;
@@ -1768,6 +1775,7 @@ export const loadProjectStateStaged = async (
     const shell = getProjectStateShell(shellBundle);
     if (!shellBundle || !shell) {
       controller.abort();
+      recordDiagnostic({ event: "client.error", action: "partialLoad", code: "SHELL_LOAD_FAILED", level: "error", outcome: "error", attempt }, projectId);
       return { status: "shell-error", critical: null, complete: null };
     }
     callbacks.onShell?.(shell, attempt);
@@ -1785,6 +1793,7 @@ export const loadProjectStateStaged = async (
     const criticalSections = await criticalPromise;
     if (!criticalSections) {
       controller.abort();
+      recordDiagnostic({ event: "client.error", action: "partialLoad", code: "SECTION_LOAD_FAILED", level: "error", outcome: "error", attempt }, projectId);
       return { status: "critical-error", critical: null, complete: null };
     }
     const critical = mergeProjectStateSectionBundles(
@@ -1793,6 +1802,7 @@ export const loadProjectStateStaged = async (
     );
     if (!critical) {
       controller.abort();
+      revisionMismatch(attempt);
       if (attempt < 2) continue;
       return { status: "revision-error", critical: lastCritical, complete: null };
     }
@@ -1801,11 +1811,17 @@ export const loadProjectStateStaged = async (
 
     const backgroundSections = await backgroundPromise;
     if (!backgroundSections) {
+      recordDiagnostic({ event: "client.error", action: "partialLoad", code: "BACKGROUND_LOAD_FAILED", level: "error", outcome: "partial", attempt }, projectId);
       return { status: "background-error", critical, complete: null };
     }
     const complete = mergeProjectStateBackgroundBundle(critical, backgroundSections);
-    if (complete) return { status: "ready", critical, complete };
+    if (complete) {
+      if (revisionOperation) recordDiagnostic({ event: "client.action", action: "partialLoad", operationId: revisionOperation,
+        outcome: "success", phase: "readback", projectRevision: complete.revision.projectRevision, attempt }, projectId);
+      return { status: "ready", critical, complete };
+    }
     controller.abort();
+    revisionMismatch(attempt);
     if (attempt < 2) continue;
     return { status: "revision-error", critical, complete: null };
   }
@@ -1831,7 +1847,7 @@ export const loadProjectRevision = async (projectId?: string): Promise<ProjectSt
 };
 
 export async function readManualMoveOutcome(projectId: string, id: string): Promise<"saved" | "rejected" | "closed" | "unknown"> {
-  const response = await fetchWithSession(buildProjectUrl("/api/state/manual-move/" + encodeURIComponent(id), projectId), { cache: "no-store" });
+  const response = await fetchWithSession(buildProjectUrl("/api/state/manual-move/" + encodeURIComponent(id), projectId), { cache: "no-store", headers: diagnosticHeaders() });
   if (!response.ok) return "unknown";
   const { outcome } = await response.json();
   return outcome === "saved" || outcome === "rejected" || outcome === "closed" ? outcome : "unknown";
@@ -1878,7 +1894,15 @@ export const saveProjectChanges = async (
   const payload = serializeProjectChanges(changes);
   const send = options?.transportFallback === false ? fetchWithSession : fetchWithMethodOverride;
   const link = diagnosticWriteLink(projectId ?? null, payload.write.changeId);
-  const metadata = { ...link, baseProjectRevision: payload.write.baseProjectRevision,
+  const action = changes.importOperation ? (changes.importOperation.type === "rollback" ? "importRollback" : "importApply")
+    : changes.resourceOperation ? (changes.resourceOperation.type === "merge" ? "resourceMerge" : "resourceDelete") : "projectSave";
+  const receipt = changes.importOperation?.type === "apply" ? changes.importOperation.entry.receiptSummary : undefined;
+  const metadata = { ...link, action, importKind: changes.importOperation?.type === "apply" ? changes.importOperation.kind : undefined,
+    appliedCount: receipt?.appliedRowCount, conflicts: receipt?.conflictRowCount,
+    duplicateCount: receipt?.duplicateRowCount, blockedCount: receipt?.blockedRowCount,
+    excludedCount: receipt?.excludedRowCount, removedCount: receipt?.removedRowCount,
+    skippedCount: receipt ? receipt.duplicateRowCount + receipt.excludedRowCount + receipt.blockedRowCount : undefined,
+    baseProjectRevision: payload.write.baseProjectRevision,
     baseViewRevision: payload.write.baseViewRevision, counts: summarizeChanges(changes.changes) };
   recordDiagnostic({ event: "autosave.started", outcome: "started", ...metadata }, projectId);
   if (changes.importOperation) recordDiagnostic({ event: "import.started", phase: "apply", outcome: "started", ...metadata }, projectId);
@@ -2408,7 +2432,8 @@ const readApiErrorMessage = async (response: Response, fallbackMessage: string):
 
 export const restoreProjectWorkspace = async (
   payload: unknown,
-  projectId?: string
+  projectId?: string,
+  operationId?: string,
 ): Promise<RestoreProjectWorkspaceResult> => {
   const fallbackMessage = "Не удалось восстановить workspace проекта.";
   try {
@@ -2416,6 +2441,7 @@ export const restoreProjectWorkspace = async (
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        ...(operationId ? { "X-Diagnostic-Operation": operationId } : {}),
       },
       body: JSON.stringify({ payload }),
     });
@@ -2475,7 +2501,9 @@ const requestProjectWorkspaceImport = async ({
   mode,
   sourceHash,
   projectId,
+  parentOperationId,
 }: {
+  parentOperationId?: string;
   text: string;
   mode: "preflight" | "apply";
   sourceHash?: string;
@@ -2484,7 +2512,7 @@ const requestProjectWorkspaceImport = async ({
   const fallbackMessage = mode === "preflight"
     ? "Не удалось проверить файл workspace."
     : "Не удалось импортировать workspace.";
-  const operationId = recordDiagnosticAction({ event: "import.started", phase: mode, outcome: "started" }, projectId);
+  const operationId = parentOperationId ?? recordDiagnosticAction({ event: "import.started", action: mode === "apply" ? "fileApply" : "fileCheck", phase: mode, outcome: "started" }, projectId);
   let diagnosticOutcome = "unknown";
   try {
     const requestBody = await prepareCompressedJsonRequestBody(text);
@@ -2542,7 +2570,8 @@ export const applyPreflightedProjectWorkspaceText = (
   text: string,
   sourceHash: string,
   projectId?: string,
-) => requestProjectWorkspaceImport({ text, mode: "apply", sourceHash, projectId });
+  parentOperationId?: string,
+) => requestProjectWorkspaceImport({ text, mode: "apply", sourceHash, projectId, parentOperationId });
 
 export const loadSavedWorkspaceDocument = async (
   id: string,

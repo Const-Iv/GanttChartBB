@@ -1,4 +1,4 @@
-const { captureError } = require("../diagnostics/http");
+const { captureError, markTransactionCommitted } = require("../diagnostics/http");
 const crypto = require("crypto");
 const express = require("express");
 const {
@@ -42,6 +42,7 @@ router.post("/", rawWorkspaceJson, (req, res) => {
         return;
       }
       restoreProjectWorkspace(payload, req.query.projectId, req.auth?.username);
+      markTransactionCommitted();
     }
 
     res.json({

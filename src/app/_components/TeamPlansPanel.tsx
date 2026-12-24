@@ -1,5 +1,6 @@
 "use client";
 
+import { recordCommand } from "@/lib/diagnostics";
 import { LockedControl } from "@/app/_components/ProjectAccess";
 import { READ_ONLY_MESSAGE } from "@/lib/projectAccess";
 
@@ -204,7 +205,9 @@ export default function TeamPlansPanel({ projectId, reportingPeriods, readOnly =
     setError(null);
     try {
       await navigator.clipboard.writeText(selectedVersion.markdown);
+      recordCommand("periodCopy", "success");
     } catch (copyError) {
+      recordCommand("periodCopy", "error", { code: "CLIENT_ERROR" });
       console.warn("Не удалось скопировать markdown плана команды.", copyError);
       setError("Не удалось скопировать Markdown.");
     } finally {

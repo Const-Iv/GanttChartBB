@@ -1,5 +1,6 @@
 "use client";
 
+import { recordCommand } from "@/lib/diagnostics";
 import { createContext, isValidElement, useContext, useEffect, useId, useState, type ReactNode } from "react";
 import { usePathname, useSearchParams } from "next/navigation";
 import { LockKeyhole } from "lucide-react";
@@ -57,7 +58,7 @@ function LockedControlReason({ label, children, message = SECTION_ACCESS_MESSAGE
   return <span className="relative inline-flex min-h-5 min-w-5 max-w-full align-middle" data-testid="locked-control">
     <span inert className="inline-flex min-w-0 opacity-50">{children}</span>
     {readableValue !== null && <span className="sr-only">{label}: {readableValue || "Не задано"}</span>}
-    <button type="button" aria-label={`${label}: нет доступа`} title={message} onClick={event => showReason(event.currentTarget)} onFocus={event => showReason(event.currentTarget)} onBlur={() => setPosition(null)} onKeyDown={event => { if (event.key === "Escape") setPosition(null); }} className="absolute inset-0 flex items-center justify-end rounded-md pr-1 focus-visible:outline-2 focus-visible:outline-black" aria-expanded={position !== null} aria-describedby={position ? reasonId : undefined}>
+    <button type="button" aria-label={`${label}: нет доступа`} title={message} onClick={event => { recordCommand("readOnly", "rejected", { code: "ACCESS_DENIED" }); showReason(event.currentTarget); }} onFocus={event => showReason(event.currentTarget)} onBlur={() => setPosition(null)} onKeyDown={event => { if (event.key === "Escape") setPosition(null); }} className="absolute inset-0 flex items-center justify-end rounded-md pr-1 focus-visible:outline-2 focus-visible:outline-black" aria-expanded={position !== null} aria-describedby={position ? reasonId : undefined}>
       <LockKeyhole className="h-3.5 w-3.5 rounded-sm bg-white text-brand-black" aria-hidden="true" />
     </button>
     {position && <span id={reasonId} role="status" style={position} className="pointer-events-none fixed z-[1600] w-56 max-w-[80vw] rounded-md border border-brand-gray bg-white p-2 text-xs leading-5 text-brand-black shadow-md">{message}</span>}

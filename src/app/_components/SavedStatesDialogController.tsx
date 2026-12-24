@@ -1,4 +1,5 @@
 "use client";
+import { recordCommand } from "@/lib/diagnostics";
 
 import { Loader2, Pin, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEventHandler } from "react";
@@ -364,6 +365,11 @@ export default function SavedStatesDialogController({
     });
   };
 
+  const cancelSavedStateBoundary = () => {
+    recordCommand("snapshotCancel", "cancelled");
+    setSavedStateBoundaryPrompt(null);
+  };
+
   const confirmSavedStateBoundary = () => {
     const prompt = savedStateBoundaryPrompt;
     if (!prompt) return;
@@ -450,9 +456,11 @@ export default function SavedStatesDialogController({
   const handleLoadFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     if (!file) return;
+    const selection = recordCommand("fileSelected");
     setLoadFileError(null);
     try {
       const text = await file.text();
+      recordCommand("fileSelected", "success", { operationId: selection });
       const preflight = await preflightProjectWorkspaceText(text, projectId);
       if (!preflight.ok) {
         setLoadFileError(preflight.error);
@@ -487,6 +495,7 @@ export default function SavedStatesDialogController({
         setLoadFileError(result.error);
       }
     } catch (error) {
+      recordCommand("fileSelected", "error", { operationId: selection, code: "CLIENT_ERROR" });
       console.warn("Не удалось загрузить файл проекта.", error);
       setLoadFileError("Не удалось загрузить файл. Проверьте формат JSON.");
     } finally {
@@ -498,10 +507,12 @@ export default function SavedStatesDialogController({
     if (!pendingLoadAction) return;
     void runWithBusy("dialog-confirm-pending-load", async () => {
       setPendingLoadError(null);
+      const operationId = recordCommand("restoreConfirm");
       const restored = await onRestoreWorkspace(
         pendingLoadAction.payload,
         pendingLoadAction.importedFile,
       );
+      recordCommand("restoreConfirm", restored.ok ? "success" : "unknown", { operationId });
       if (restored.ok) {
         setPendingLoadAction(null);
         onRestoreComplete?.();
@@ -512,6 +523,7 @@ export default function SavedStatesDialogController({
   };
 
   const cancelPendingLoad = () => {
+    recordCommand("restoreCancel", "cancelled");
     setPendingLoadAction(null);
     setPendingLoadError(null);
   };
@@ -882,7 +894,7 @@ export default function SavedStatesDialogController({
             aria-labelledby="saved-state-boundary-title"
             onKeyDown={event => {
               if (event.key === "Escape" && !isActionBusy("dialog-confirm-saved-state-boundary")) {
-                setSavedStateBoundaryPrompt(null);
+                cancelSavedStateBoundary();
               }
             }}
             className="w-full max-w-md rounded-lg border border-brand-gray bg-white p-4 shadow-xl"
@@ -898,7 +910,7 @@ export default function SavedStatesDialogController({
               <button
                 type="button"
                 autoFocus
-                onClick={() => setSavedStateBoundaryPrompt(null)}
+                onClick={cancelSavedStateBoundary}
                 disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
                 className="text-xs text-brand-black/60 hover:text-brand-black disabled:opacity-50"
               >
@@ -947,7 +959,7 @@ export default function SavedStatesDialogController({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setSavedStateBoundaryPrompt(null)}
+                onClick={cancelSavedStateBoundary}
                 disabled={isActionBusy("dialog-confirm-saved-state-boundary")}
                 className="rounded-md border border-brand-gray bg-white px-3 py-1.5 text-xs text-brand-black hover:bg-brand-gray/20 disabled:opacity-50"
               >

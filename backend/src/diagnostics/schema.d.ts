@@ -1,6 +1,10 @@
 export type DiagnosticEvent = {
+  decision?: string; detailsLimited?: boolean; duplicateCount?: number; excludedCount?: number; blockedCount?: number; removedCount?: number;
+  verification?: string; applied?: boolean; importKind?: string; action?: string; entity?: string; fields?: string[]; objects?: string[]; shiftDays?: number;
+  beforeStatus?: string; afterStatus?: string; added?: number; removed?: number; updated?: number;
+  omitted?: number; affected?: number; conflicts?: number;
   schema: number; event: string; source: "client" | "server"; level: "info" | "warn" | "error"; outcome: string;
-  time?: string; receivedAt?: string; lastTime?: string; requestId?: string; operationId?: string; sessionId?: string;
+  startedAt?: string; time?: string; receivedAt?: string; lastTime?: string; requestId?: string; operationId?: string; sessionId?: string;
   projectKey?: string; changeKey?: string; actorKey?: string; sequence?: number; status?: number; durationMs?: number;
   attempt?: number; baseProjectRevision?: number; baseViewRevision?: number; projectRevision?: number; viewRevision?: number;
   appliedCount?: number; skippedCount?: number; dropped?: number; queued?: number; repeatCount?: number; readCount?: number;

@@ -5,7 +5,7 @@ import diagnosticStore from "../../backend/src/diagnostics/store";
 import { openQaWorkspaceRoute, seedTimelineHelicopterQaState, withQaWorkspaceViaApi } from "./helpers";
 const { queryDiagnostics } = diagnosticStore as {
   queryDiagnostics: (options: { directory: string; project: string; limit: number }) => Promise<{
-    events: Array<{ event: string; operationId?: string; requestId?: string; outcome: string; direction?: string; source: string; code?: string; actionIds?: string[] }>;
+    events: Array<{ event: string; startedAt?: string; action?: string; fields?: string[]; objects?: string[]; operationId?: string; requestId?: string; outcome: string; direction?: string; source: string; code?: string; actionIds?: string[] }>;
     sink: { state: string };
   }>;
 };
@@ -21,9 +21,15 @@ test("Diagnostics: real edit, undo, calculation and import failure leave a priva
     if (!workspace.projectId) throw new Error("Missing isolated project");
     await seedTimelineHelicopterQaState(request, workspace);
     await openQaWorkspaceRoute(page, workspace);
-    const title = page.locator("[data-gantt-task-name-trigger='true']").first();
+    const title = page.locator("[data-task-row-id='qa-epic-1'] [data-gantt-task-name-trigger='true']").first();
+    const storedName = async () => {
+      const response = await request.get(process.env.QA_BACKEND_ORIGIN + "/api/state?projectId=" + workspace.projectId);
+      expect(response.ok()).toBeTruthy();
+      return (await response.json()).state.tasksData.find((row: { id: string }) => row.id === "qa-epic-1")?.name;
+    };
     await expect(title).toBeVisible({ timeout: 60000 });
     const original = await title.innerText();
+    expect(original).toBe("QA Epic 1");
     await title.click();
     const editor = page.locator("[data-gantt-task-name-editor='true']").first();
     await editor.fill("DIAGNOSTIC_PRIVATE_TITLE");
@@ -33,9 +39,11 @@ test("Diagnostics: real edit, undo, calculation and import failure leave a priva
     await page.locator("header").first().click({ position: { x: 5, y: 5 } });
     await page.keyboard.press(process.platform === "darwin" ? "Meta+z" : "Control+z");
     await expect(title).toHaveText(original);
+    await expect.poll(storedName).toBe(original);
     await expect.poll(async () => (await history()).events.some(event => event.event === "history.finished" && event.direction === "undo"), { timeout: 30000 }).toBe(true);
     await page.keyboard.press(process.platform === "darwin" ? "Meta+Shift+z" : "Control+Shift+z");
     await expect(title).toHaveText("DIAGNOSTIC_PRIVATE_TITLE");
+    await expect.poll(storedName).toBe("DIAGNOSTIC_PRIVATE_TITLE");
     await expect.poll(async () => (await history()).events.some(event => event.event === "history.finished" && event.direction === "redo"), { timeout: 30000 }).toBe(true);
     const recalculate = page.getByTestId("project-header-recalculate");
     await expect(recalculate).toBeEnabled(); await recalculate.click();
@@ -45,9 +53,18 @@ test("Diagnostics: real edit, undo, calculation and import failure leave a priva
     await dialog.locator('input[type="file"]').setInputFiles({ name: "invalid-workspace.json", mimeType: "application/json", buffer: Buffer.from('{"version":2,"state":{"projectName":"DIAGNOSTIC_PRIVATE_IMPORT"}}') });
     await expect.poll(async () => (await history()).events.some(event => event.event === "import.error"), { timeout: 30000 }).toBe(true);
     const result = await history();
+    expect(result.events.some(event => event.action === "fileSelected" && event.outcome === "success")).toBe(true);
+    expect(result.events.some(event => event.action === "fileCheck" && event.code === "SAVED_STATE_PAYLOAD_INVALID")).toBe(true);
+    const rename = result.events.find(event => event.action === "rename" && event.fields?.includes("name"));
+    expect(rename?.objects?.[0]).toMatch(/^[a-f0-9]{32}$/);
+    const starts = result.events.filter(event => event.event === "autosave.started"
+      || event.event === "autosave.finished" && Boolean(event.startedAt));
+    expect(starts.some(event => event.actionIds?.includes(rename!.operationId!))).toBe(true);
+    expect(result.events.some(event => event.action === "undo" && event.actionIds?.includes(rename!.operationId!))).toBe(true);
+    expect(result.events.some(event => event.action === "recalculate")).toBe(true);
     const autosave = result.events.find(event => event.event === "autosave.finished")!;
     expect(result.events.some(event => event.source === "server" && event.operationId === autosave.operationId && event.event === "request.finished")).toBe(true);
-    expect(result.events.some(event => event.event === "autosave.started" && Boolean(event.actionIds?.length))).toBe(true);
+    expect(starts.some(event => Boolean(event.actionIds?.length))).toBe(true);
     expect(JSON.stringify(result)).not.toContain("DIAGNOSTIC_PRIVATE");
     expect(result.sink.state).toBe("ready");
     expect(runtimeErrors).toEqual([]);

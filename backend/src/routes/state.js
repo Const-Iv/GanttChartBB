@@ -1,4 +1,4 @@
-const { captureError } = require("../diagnostics/http");
+const { captureError, markTransactionCommitted } = require("../diagnostics/http");
 const express = require("express");
 const crypto = require("crypto");
 const { projectVisibleSections } = require("../projectAccess");
@@ -381,6 +381,7 @@ router.post("/restore-workspace", (req, res) => {
     }
     const projectId = req.query.projectId;
     const result = restoreProjectWorkspace(payload, projectId, req.auth?.username);
+    markTransactionCommitted();
     res.json(result);
   } catch (error) {
     captureError(error);
