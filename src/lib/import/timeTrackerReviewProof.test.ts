@@ -26,6 +26,20 @@ const preview = (overrides: Record<string, unknown> = {}, incoming = report()): 
 const run = (before = domain(), after = materialize(before), extra: Partial<Parameters<typeof buildTimeTrackerReviewProof>[0]> = {}) => buildTimeTrackerReviewProof({ preview: preview(), before, after, resourceIdMap: new Map([["temporary", "resource"]]), completedConflicts: [], currentResourceIdByTaskId: new Map(), explicitLifecycleTaskIds: new Set(), ...extra });
 
 describe("Time Tracker wizard decision proof adapter", () => {
+  it("keeps duplicate hours while pricing an approved rate-only replay", () => {
+    const before = materialize();
+    const after = {
+      ...before,
+      resources: [{ ...before.resources[0], hourlyRate: 15 }],
+      resourceRates: [{ id: "rate", resourceId: "resource", effectiveDate: new Date(DAY), hourlyRate: 15 }],
+    };
+    const result = run(before, after);
+    expect(result).toMatchObject({ changed: true, deltaHours: 0, deltaAmount: 5,
+      receiptSummary: { appliedRowCount: 0, duplicateRowCount: 1, deltaSeconds: 0 },
+    });
+    expect(result.receiptSummary.timeTrackerReview.resourceDecisions).toEqual([{ resourceId: "resource", rates: after.resourceRates }]);
+    expect(run(after, structuredClone(after))).toMatchObject({ changed: false, deltaHours: 0, deltaAmount: 0 });
+  });
   it("resolves temporary employees, includes source rows and preserves true provider receipts", () => {
     const result = run();
     expect(result).toMatchObject({ deltaHours: 1, deltaAmount: 10, changed: true });

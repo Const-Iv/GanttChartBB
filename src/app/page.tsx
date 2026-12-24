@@ -9201,7 +9201,11 @@ function ProjectApp() {
       setProjectImportMutationError(`Импорт остановлен: ${receiptSummary.conflictRowCount} включённых строк не нашли подтверждения в итоговом факте.`);
       return;
     }
-    if (receiptSummary.appliedRowCount === 0) {
+    // Duplicate source hours can still carry an independently reviewed rate change.
+    const hasReviewedRateChange = trackerProof?.receiptSummary.timeTrackerReview.resourceDecisions.some(
+      decision => decision.rates?.length,
+    );
+    if (receiptSummary.appliedRowCount === 0 && !hasReviewedRateChange) {
       setHoursNotice("Повтор проверен. Часы и начисления не изменились.");
       setTimeDoctorPreview(null);
       return;

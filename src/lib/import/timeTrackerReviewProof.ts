@@ -10,7 +10,7 @@ type TaskDecision = { taskId: string; action: "hours-only" | "mark-done" | "reop
 type SourceLocation = Omit<CellDecision, "policy">;
 export type TimeTrackerReviewProof = {
   rowReceipts: TimeTrackerReceipt[] & NonNullable<ProjectImportHistoryEntry["rowReceipts"]>;
-  receiptSummary: TimeTrackerReceiptSummary & { foreignDeltaHours: number; timeTrackerReview: { version: 1; cellDecisions: CellDecision[]; taskDecisions: TaskDecision[]; resourceDecisions: Array<{ resourceId: string }> } };
+  receiptSummary: TimeTrackerReceiptSummary & { foreignDeltaHours: number; timeTrackerReview: { version: 1; cellDecisions: CellDecision[]; taskDecisions: TaskDecision[]; resourceDecisions: Array<{ resourceId: string; rates?: TimeTrackerDomainState["resourceRates"] }> } };
   deltaHours: number;
   deltaAmount: number;
   changed: boolean;
