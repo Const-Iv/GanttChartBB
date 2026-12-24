@@ -44605,4 +44605,110 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-24 16:27:49
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 8f8fe7995c10f6422b32df8041b53818c78eb9c5
+- autocommit_applied: true
+- autocommit_sha: 8f8fe7995c10f6422b32df8041b53818c78eb9c5
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261224-135214-b8eb -->
+
+## Task 20261224-162810-a9df — Импорт часов — черновики, ставка и точная сверка
+<!-- TASK:20261224-162810-a9df -->
+- Task ID: `20261224-162810-a9df`
+- Title: Импорт часов — черновики, ставка и точная сверка
+- Branch: `codex/20261224-162810-a9df-timetracker`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261111-153751-1ff3/gantt-bb-timetracker`
+- Created At: 2026-12-24 16:28:10
+- Base Ref: `main`
+- Start SHA: `8f8fe7995c10f6422b32df8041b53818c78eb9c5`
+
+### CYCLE_START — 2026-12-24 16:28:10
+- workspace_id: 20261111-153751-1ff3
+- previous_task_id: 20261224-092348-8bf3
+- cycle_number: 7
+- receipt_digest: ae374ca0bfc4069d5076ad08fb8a64595256cf18f20038194a60d19624b6bf7a
+- base_sha: 8f8fe7995c10f6422b32df8041b53818c78eb9c5
+
+### QA_ATTEMPT #1 — 2026-12-24 16:33:47
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaInputDrift
+- failed_stages: qaInputDrift
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-12-24 16:33:47
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/lib/resourceRateNormalization.js, backend/src/timeTrackerReviewProof.js, backend/tests/contracts/time-tracker-review-proof.test.mjs, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/import/hoursReview.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/resourceRateDayPolicy.test.ts, src/lib/resourceRateDayPolicy.ts, tests/e2e/time-tracker-restore.flow.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["импорт","часов","черновики","ставка","точная","сверка","resourceratenormalization","timetrackerreviewproof","contracts","timetrackerreviewprooftest","apihttpmethodfallbacktest","import","hoursreview","timedoctorimportplanner","resourceratedaypolicytest","resourceratedaypolicy","timetrackerrestoreflow"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"точная"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"часов"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"сверка"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"часов"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #2 — 2026-12-24 16:35:54
+- status: FAIL
+- exit_code: 130
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 130
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #3 — 2026-12-24 16:45:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-24 17:09:44
+- status: PASS
+- head_sha: 8f8fe7995c10f6422b32df8041b53818c78eb9c5
+- qa_last_pass_at: 2026-12-24 17:09:44
+
+### PREVIEW_READY — 2026-12-24 17:09:45
+- source: qa_cycle
+- status: RUNNING
+- pid: 29864
+- frontend_url: http://127.0.0.1:3315/gant
+- backend_url: http://127.0.0.1:4315/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261224-162810-a9df-timetracker-dev-all.log
+- prepared_sha: 8f8fe7995c10f6422b32df8041b53818c78eb9c5
+
+### TRIZ_APPLIED — 2026-12-24 17:10:16
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Противоречие между быстрым открытием и точной отменой решено разделением загрузки и правки. Предварительное действие: ставка в карточке учитывается до подтверждения и сохраняется одной операцией с историей, импортом и откатом. Сжатие перед отправкой сохраняет полный черновик без увеличения лимита. Проверка в Chromium с чтением сохраненного результата.
+
+### QA_ATTEMPT #4 — 2026-12-24 17:12:02
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-24 17:12:06
+- qa_status: PASS
+- commit_sha: 3dab6b8d86d9f5494d9dddaa07add75e92452e76
+- commit_message: Ver. 7.35 feat: implement task scope changes | билд прошел
+- changed_files: backend/src/lib/resourceRateNormalization.js, backend/src/timeTrackerReviewProof.js, backend/tests/contracts/time-tracker-review-proof.test.mjs, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/import/hoursReview.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/resourceRateDayPolicy.test.ts, src/lib/resourceRateDayPolicy.ts, tests/e2e/diagnostics.flow.ts, tests/e2e/time-tracker-restore.flow.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-24 17:12:07
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261224-162810-a9df-timetracker
+- merge_commit_sha: ca8f484c99f41c675b5bd26bfc4437872b355630
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261224-162810-a9df -->

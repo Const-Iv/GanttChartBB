@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-24 17:10:16 — TRIZ_APPLIED
+- Task ID: 20261224-162810-a9df
+- Branch: codex/20261224-162810-a9df-timetracker
+- Title: Импорт часов — черновики, ставка и точная сверка
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Противоречие между быстрым открытием и точной отменой решено разделением загрузки и правки. Предварительное действие: ставка в карточке учитывается до подтверждения и сохраняется одной операцией с историей, импортом и откатом. Сжатие перед отправкой сохраняет полный черновик без увеличения лимита. Проверка в Chromium с чтением сохраненного результата.
+- Details: {"applied_at":"2026-12-24 17:10:16"}
+
+## 2026-12-24 16:33:47 — TRIZ_TRIGGER
+- Task ID: 20261224-162810-a9df
+- Branch: codex/20261224-162810-a9df-timetracker
+- Title: Импорт часов — черновики, ставка и точная сверка
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["импорт","часов","черновики","ставка","точная","сверка","resourceratenormalization","timetrackerreviewproof","contracts","timetrackerreviewprooftest","apihttpmethodfallbacktest","import","hoursreview","timedoctorimportplanner","resourceratedaypolicytest","resourceratedaypolicy","timetrackerrestoreflow"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"точная"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"часов"},{"source":"plans/2026-02-20-2214-plan-mode-only-governance.md","token":"сверка"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"часов"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
 ## 2026-12-24 14:56:12 — TRIZ_TRIGGER
 - Task ID: 20261224-135214-b8eb
 - Branch: codex/20261224-135214-b8eb-logi-deystviy-prod
