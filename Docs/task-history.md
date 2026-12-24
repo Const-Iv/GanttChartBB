@@ -44711,4 +44711,87 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-24 17:13:53
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: a2025107612b25c70c31c75203c22b6a20948b35
+- autocommit_applied: true
+- autocommit_sha: a2025107612b25c70c31c75203c22b6a20948b35
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261224-162810-a9df -->
+
+## Task 20261224-193202-6c16 — Time Tracker: изменение ставки при повторном импорте без изменения часов
+<!-- TASK:20261224-193202-6c16 -->
+- Task ID: `20261224-193202-6c16`
+- Title: Time Tracker: изменение ставки при повторном импорте без изменения часов
+- Branch: `codex/20261224-193202-6c16-timetracker`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261111-153751-1ff3/gantt-bb-timetracker`
+- Created At: 2026-12-24 19:32:02
+- Base Ref: `main`
+- Start SHA: `a2025107612b25c70c31c75203c22b6a20948b35`
+
+### CYCLE_START — 2026-12-24 19:32:02
+- workspace_id: 20261111-153751-1ff3
+- previous_task_id: 20261224-162810-a9df
+- cycle_number: 8
+- receipt_digest: 66578f6035549f2965fbdc143949a49934f147c34dac150b666a76fbd5386718
+- base_sha: a2025107612b25c70c31c75203c22b6a20948b35
+
+### QA_ATTEMPT #1 — 2026-12-24 19:39:31
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-24 20:02:50
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: plans/2026-12-24-0924-import-review.md, src/app/page.tsx, src/lib/import/timeTrackerReviewProof.test.ts, src/lib/import/timeTrackerReviewProof.ts, tests/e2e/time-tracker-restore.flow.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["tracker","ставки","повторном","импорте","часов","202612240924importreview","import","timetrackerreviewprooftest","timetrackerreviewproof","timetrackerrestoreflow"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"повторном"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"часов"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"часов"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"}]}}
+
+### QA_CHECKPOINT — 2026-12-24 20:02:51
+- status: PASS
+- head_sha: a2025107612b25c70c31c75203c22b6a20948b35
+- qa_last_pass_at: 2026-12-24 20:02:51
+
+### PREVIEW_READY — 2026-12-24 20:02:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 75798
+- frontend_url: http://127.0.0.1:3388/gant
+- backend_url: http://127.0.0.1:4388/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261224-193202-6c16-timetracker-dev-all.log
+- prepared_sha: a2025107612b25c70c31c75203c22b6a20948b35
+
+### QA_ATTEMPT #2 — 2026-12-24 20:04:51
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-24 20:04:55
+- qa_status: PASS
+- commit_sha: 424f0780ebd982b7f98ea58d2c6da8d6602c2bd8
+- commit_message: Ver. 7.37 feat: implement task scope changes | билд прошел
+- changed_files: plans/2026-12-24-0924-import-review.md, src/app/page.tsx, src/lib/import/timeTrackerReviewProof.test.ts, src/lib/import/timeTrackerReviewProof.ts, tests/e2e/time-tracker-restore.flow.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-24 20:04:56
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261224-193202-6c16-timetracker
+- merge_commit_sha: 9f8e2eeb9f19a45437d13ea798f5f7c274115ea1
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261224-193202-6c16 -->

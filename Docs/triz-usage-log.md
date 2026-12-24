@@ -2,6 +2,15 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-24 20:02:50 — TRIZ_TRIGGER
+- Task ID: 20261224-193202-6c16
+- Branch: codex/20261224-193202-6c16-timetracker
+- Title: Time Tracker: изменение ставки при повторном импорте без изменения часов
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["tracker","ставки","повторном","импорте","часов","202612240924importreview","import","timetrackerreviewprooftest","timetrackerreviewproof","timetrackerrestoreflow"],"matches":[{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"повторном"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"часов"},{"source":"plans/2026-02-23-1044-segment-load-popup.md","token":"часов"},{"source":"plans/2026-02-24-1211-gantt-sticky-left-column.md","token":"ставки"},{"source":"plans/2026-02-25-1328-side-by-side-optimizer.md","token":"ставки"}]}}
+
 ## 2026-12-24 17:10:16 — TRIZ_APPLIED
 - Task ID: 20261224-162810-a9df
 - Branch: codex/20261224-162810-a9df-timetracker
