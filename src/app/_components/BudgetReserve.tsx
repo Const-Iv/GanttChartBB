@@ -1,5 +1,6 @@
 "use client";
 
+import { recordCommand } from "@/lib/diagnostics";
 import React, { useState } from "react";
 import { calculateBudgetReserve, parseBudgetReservePercent } from "@/lib/budgetReserve";
 import { resolveWorkspaceSaveStatusPresentation, type WorkspaceSaveStatus } from "@/lib/workspaceSaveStatusPresentation";
@@ -50,7 +51,7 @@ export default function BudgetReserve({ savedPercent, base, administrativeCost =
       <p id="budget-reserve-note" className="mb-2 text-[10px] leading-4 text-muted-foreground">
         Резерв начисляется на работы и услуги. Администрирование исключено.
       </p>
-      <LockedControl locked={accessReadOnly} label="Сохранить резерв" message={READ_ONLY_MESSAGE}><button type="button" disabled={!canSave} onClick={() => { if (canSave && percent !== null) onSave(percent); }}
+      <LockedControl locked={accessReadOnly} label="Сохранить резерв" message={READ_ONLY_MESSAGE}><button type="button" disabled={!canSave} onClick={() => { if (canSave && percent !== null) { recordCommand("budgetReserve"); onSave(percent); } }}
         className={`rounded border border-brand-gray bg-white ${accessReadOnly ? "pl-3 pr-6" : "px-3"} py-1.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black disabled:opacity-50`}>
         Сохранить резерв
       </button></LockedControl>

@@ -1,3 +1,4 @@
+import { recordCommand } from "@/lib/diagnostics";
 import { useImperativeHandle, useRef, type Ref } from "react";
 import dynamic from "next/dynamic";
 import { parseDateKey } from "@/lib/schedule/dates";
@@ -100,7 +101,7 @@ export default function ManualMoveControls({
           suspended={Boolean(inspecting)}
           options={move.draft.options}
           previous={move.draft.previous}
-          onClose={() => move.setDraft(null)}
+          onClose={() => { recordCommand("taskMove", "cancelled"); move.setDraft(null); }}
           onApply={(option) => {
             if (move.draft) void move.commit(move.draft.intent, option);
           }}

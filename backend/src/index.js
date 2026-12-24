@@ -345,9 +345,10 @@ const createApp = ({
   mountPublicApi("/api");
   mountPublicApi("/gant/api");
 
+  const ingestDiagnostics = createClientDiagnosticHandler(diagnosticStore);
   const mountProtectedApi = (prefix) => {
     app.post(`${prefix}/diagnostics/events`, authService.requireSession, trustedOriginGuard,
-      createJsonParser("32kb"), createClientDiagnosticHandler(diagnosticStore));
+      createJsonParser("32kb"), ingestDiagnostics);
     const requireWarningPrincipal = (req, res, next) => {
       if (!normalizeStorageWarningPrincipal(req.auth?.username)) {
         return res.status(401).json({ code: "AUTH_REQUIRED" });
@@ -438,9 +439,11 @@ const startServer = () => {
   const onListening = () => {
     console.log(`Backend listening on http://${BACKEND_HOST || "localhost"}:${PORT}`);
   };
-  return BACKEND_HOST
+  const server = BACKEND_HOST
     ? app.listen(PORT, BACKEND_HOST, onListening)
     : app.listen(PORT, onListening);
+  server.once("close", () => { void diagnosticStore.close().catch(() => {}); });
+  return server;
 };
 
 if (require.main === module) {

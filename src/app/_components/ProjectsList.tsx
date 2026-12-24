@@ -1,4 +1,5 @@
 "use client";
+import { recordCommand } from "@/lib/diagnostics";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MouseEvent as ReactMouseEvent } from "react";
@@ -196,6 +197,7 @@ export default function ProjectsList() {
   }, [createBusy, newProjectNameDraft, router]);
 
   const requestToggleArchived = useCallback((project: ProjectSummary) => {
+    recordCommand(project.archivedAt ? "unarchiveRequest" : "archiveRequest", "started", undefined, project.id);
     const nextArchived = !project.archivedAt;
     setConfirmIntent({ project, nextArchived });
     setConfirmAcknowledged(false);
@@ -230,6 +232,7 @@ export default function ProjectsList() {
   }, [cancelConfirm, confirmAcknowledged, confirmBusy, confirmIntent, refresh]);
 
   const requestDeleteProject = useCallback((project: ProjectSummary) => {
+    recordCommand("deleteRequest", "started", undefined, project.id);
     setDeleteIntent({ project });
     setDeleteAcknowledged(false);
   }, []);
@@ -284,6 +287,7 @@ export default function ProjectsList() {
   }, [loading, projects.length]);
 
   const clearFilters = useCallback(() => {
+    recordCommand("projectFilter");
     setProjectFilter("");
     setStartFilter("");
     setStatusFilter("all");
@@ -331,7 +335,7 @@ export default function ProjectsList() {
             </Button></LockedControl>
             <button
               type="button"
-              onClick={refresh}
+              onClick={() => { recordCommand("projectRefresh"); refresh(); }}
               disabled={loading}
               aria-busy={loading}
               className={`inline-flex h-8 items-center gap-2 rounded px-3 text-xs font-medium text-brand-black/70 hover:bg-surface-muted hover:text-brand-black disabled:cursor-not-allowed disabled:opacity-50${busyButtonClassName(loading)}`}
@@ -362,7 +366,7 @@ export default function ProjectsList() {
           />
           <select
             value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+            onChange={(event) => { recordCommand("projectFilter"); setStatusFilter(event.target.value as StatusFilter); }}
             className="w-full rounded-md border border-brand-gray px-2 py-2 text-base text-brand-black"
             aria-label="Мобильный фильтр по статусу"
           >
@@ -414,7 +418,7 @@ export default function ProjectsList() {
                   <th className="hidden py-2 px-3 md:table-cell">
                     <select
                       value={statusFilter}
-                      onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+                      onChange={(event) => { recordCommand("projectFilter"); setStatusFilter(event.target.value as StatusFilter); }}
                       className="w-full rounded-md border border-brand-gray px-2 py-1 text-base text-brand-black sm:text-sm"
                       aria-label="Фильтр по статусу"
                     >
@@ -468,6 +472,7 @@ export default function ProjectsList() {
                           </div>
                           <Link
                             href={`/p/${encodeURIComponent(project.id)}/`}
+                            onClick={() => recordCommand("projectSelect", "started", undefined, project.id)}
                             className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded bg-brand-black px-2.5 text-xs font-semibold text-white hover:bg-brand-black/85"
                             title="Открыть проект"
                           >
@@ -558,7 +563,7 @@ export default function ProjectsList() {
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={cancelConfirm}
+                onClick={() => { recordCommand("archiveCancel", "cancelled", undefined, confirmIntent?.project.id); cancelConfirm(); }}
                 className="px-4 py-2 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
                 disabled={confirmBusy}
               >
@@ -617,7 +622,7 @@ export default function ProjectsList() {
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={cancelDelete}
+                onClick={() => { recordCommand("projectCancel", "cancelled", undefined, deleteIntent?.project.id); cancelDelete(); }}
                 className="px-4 py-2 text-xs rounded-md border border-brand-gray bg-white text-brand-black hover:bg-brand-gray/20"
                 disabled={deleteBusy}
               >

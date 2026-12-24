@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
 import { mkdirSync, writeFileSync } from "node:fs";
+import diagnosticStore from "../../backend/src/diagnostics/store";
 import { openQaWorkspaceRoute, openTaskDrawerForTaskId, closeTaskDrawer, seedDrawerRegressionQaState, withQaWorkspaceViaApi } from "./helpers";
+
+const readMoveEvents = async (project: string) => {
+  const dbPath = process.env.QA_E2E_DB_PATH;
+  if (!dbPath?.includes("qa-db-runs")) throw new Error("Expected an isolated QA database");
+  const { queryDiagnostics } = diagnosticStore as { queryDiagnostics: (options: { directory: string; project: string; limit: number }) =>
+    Promise<{ events: Array<{ source: string; event: string; action?: string; sessionId?: string; status?: number; verification?: string }> }> };
+  return (await queryDiagnostics({ directory: process.env.DIAGNOSTICS_DIR ?? dbPath + ".diagnostics", project, limit: 1000 })).events;
+};
 
 test("constraint provenance: existing editor, reload, external conflict and ordinary replan", async ({ page, request }) => {
   test.setTimeout(240_000);
@@ -252,6 +261,10 @@ for (const width of [1366, 390]) {
       await openQaWorkspaceRoute(reopened, w);
       await expect(reopened.getByText(/Перенос сохранён\. Позже план изменился/)).toContainText("выбранная дата · сохранено "+day(21)+", сейчас "+day(22));
       await reopened.close();
+      await expect.poll(async () => {
+        const moves = (await readMoveEvents(w.projectId!)).filter(e => e.event === "workspace.edit");
+        return moves.some(e => e.action === "moveDirect") && moves.some(e => e.action === "moveChain");
+      }, { timeout: 20000 }).toBe(true);
       expect(ids).toHaveLength(1);
       expect((await load()).state.tasksData.find((t: {id:string}) => t.id === "Условие").name).toBe("Поздняя правка");
       expect(errors).toEqual([]);
@@ -427,6 +440,14 @@ for (const savedFirst of [false, true]) {
         expect(final.state.tasksData[0].manualStartDay).toBe(savedFirst?day:null);
         const receipt=await request.get(process.env.QA_BACKEND_ORIGIN+"/api/state/manual-move/"+ids[0]+"?projectId="+w.projectId);
         expect((await receipt.json()).outcome).toBe(savedFirst?"saved":"closed");
+        await expect.poll(async () => {
+          const events = (await readMoveEvents(w.projectId!)).filter(e => e.source === "server" && e.event === "request.finished" && e.sessionId);
+          const write = events.find(e => e.action === "projectSave" && e.status === status);
+          const resolution = events.find(e => savedFirst
+            ? e.action === "moveOutcome" && e.verification === "saved"
+            : e.action === "moveClose" && e.verification === "closed");
+          return Boolean(write && resolution && write.sessionId !== resolution.sessionId);
+        }).toBe(true);
       } finally {send.release();reply.release();await second.close();}
     });
   });

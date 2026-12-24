@@ -1,3 +1,4 @@
+import { recordDiagnosticAction, recordCommand } from "@/lib/diagnostics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   closeManualMoveAttempt,
@@ -349,11 +350,20 @@ export function useManualMove({
               await closeManualMoveAttempt(projectId, replaces);
               localStorage.removeItem(prefix + replaces);
             }
+            recordCommand("moveReview", "rejected", { code: "PROJECT_REVISION_CONFLICT" });
             setDraft({ intent, options, previous: chosen });
             setMessage("");
             return;
           }
           const id = "manual-move-" + crypto.randomUUID();
+          const action = { direct: "moveDirect", nearest: "moveNearest", chain: "moveChain",
+            release: "moveRelease", prepare: "movePrepare", detach: "moveDetach" }[chosen.action];
+          const moved = current.dates.find(row => row.id === intent.taskId);
+          recordDiagnosticAction({ event: "workspace.edit", outcome: "started", action, entity: "tasks",
+            affected: current.writes.length, conflicts: current.risks.length, removed: current.removed.length,
+            omitted: Math.max(0, current.writes.length - 6),
+            shiftDays: moved ? (Date.parse(moved.day) - Date.parse(moved.before)) / 86400000 : undefined },
+            projectId, current.writes.slice(0, 6).map(task => task.id), id);
           const receipt = JSON.stringify({ rows: current.writes.map(savedPlacement), replaces });
           localStorage.setItem(prefix + id, receipt);
           setMessage("Сохраняем перенос…");
@@ -431,10 +441,13 @@ export function useManualMove({
       };
       setRetryIntent(null);
       setMessage("Выбранная дата — " + intent.day + ". Проверяем последствия…");
+      const operationId = recordCommand("moveReview");
       void calculate(input, intent, baseline)
         .then((options) => {
           if (scope.current !== prefix) return;
           busy.current = false;
+          recordCommand("moveReview", options.every(item => item.blocks.length) ? "rejected" : "success",
+            { operationId, affected: options.length });
           const first = options[0];
           if (
             options.length === 1 &&
@@ -453,6 +466,7 @@ export function useManualMove({
           busy.current = false;
           if (scope.current === prefix) {
             setMessage(error instanceof Error ? error.message : "Не удалось рассчитать перенос.");
+            recordCommand("moveReview", "error", { operationId, code: "CLIENT_ERROR" });
             setRetryIntent(intent);
           }
         });

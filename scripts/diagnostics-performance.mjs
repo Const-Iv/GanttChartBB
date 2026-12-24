@@ -14,6 +14,7 @@ const projectId = "qa-diagnostic-performance";
 const authService = { enabled: true, login() {}, logout() {}, session() {}, requireSession(req, _res, next) {
   req.auth = { username: "qa-fixture", access: { kind: "full" } }; next();
 } };
+const fixtureTasks = process.argv.includes("--small") ? 30 : 3000;
 let revision;
 let index = 0;
 const samples = { disabled: [], enabled: [], unavailable: [] };
@@ -22,7 +23,7 @@ try {
   db.initDb();
   db.saveProjectState({ projectName: "QA performance", projectStartDate: "2026-11-18",
     groups: [{ id: "qa-group", name: "QA", color: "#cccccc", isCollapsed: false, order: 0 }], roles: [], resources: [],
-    tasksData: Array.from({ length: 3000 }, (_, index) => ({ id: `qa-${index}`, name: `QA ${index}`, duration: 1,
+    tasksData: Array.from({ length: fixtureTasks }, (_, index) => ({ id: `qa-${index}`, name: `QA ${index}`, duration: 1,
       status: "todo", groupId: "qa-group", level: 0, order: index, progress: 0, dependencies: [] })),
   }, projectId);
   revision = db.getProjectStateMetadata(projectId).projectRevision;
@@ -47,7 +48,7 @@ try {
       }
     } finally { await new Promise(resolve => server.close(resolve)); await store.close(); }
   }
-  const result = { fixtureTasks: 3000, samplesPerMode: 200, baselineP95Ms: p95(samples.disabled),
+  const result = { fixtureTasks, samplesPerMode: 200, baselineP95Ms: p95(samples.disabled),
     enabledP95Ms: p95(samples.enabled), unavailableP95Ms: p95(samples.unavailable) };
   const allowedIncreaseMs = Math.max(5, result.baselineP95Ms * 0.05);
   assert.ok(result.enabledP95Ms - result.baselineP95Ms <= allowedIncreaseMs, JSON.stringify(result));

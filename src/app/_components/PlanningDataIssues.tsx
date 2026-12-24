@@ -1,5 +1,6 @@
 "use client";
 
+import { recordCommand } from "@/lib/diagnostics";
 import { useEffect, useMemo, useRef } from "react";
 import type { ProjectSnapshot } from "@/lib/types";
 import { buildPlanningDataRows, type PlanningDataTarget, type PlanningDataListState } from "@/lib/period-planning/dataIssueNavigation";
@@ -77,7 +78,7 @@ export default function PlanningDataIssues({ issues, snapshot, state, onChange, 
   return <section aria-label="Вопросы к данным" className="min-w-0 border-t border-brand-gray bg-white px-3 py-3 text-xs text-brand-black sm:px-5">
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-semibold">Вопросы для расчёта: {sections.blockers.length}</h2>
-      <button type="button" disabled={disabled || !onRecheck} onClick={onRecheck} className="min-h-9 rounded border border-brand-gray bg-brand-yellow px-3 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-brand-black">Проверить данные снова</button>
+      <button type="button" disabled={disabled || !onRecheck} onClick={() => { recordCommand("issueCheck"); onRecheck?.(); }} className="min-h-9 rounded border border-brand-gray bg-brand-yellow px-3 disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-brand-black">Проверить данные снова</button>
     </div>
     {status && <p role="status" className="mt-2">{status}</p>}
     {sections.blockers.length === 0 && <p className="mt-2">Нет блокирующих вопросов. История и предупреждения не мешают расчёту.</p>}
