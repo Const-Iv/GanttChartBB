@@ -1,3 +1,4 @@
+import { acceptCorrections, applyReview } from "./hours-review";
 import { expect, test, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import { serializeTimeDoctorApiReportToCsv, type TimeDoctorApiReport } from "../../src/lib/import/timeDoctorApiSource";
@@ -47,6 +48,7 @@ const collectErrors = (page: Page) => {
 };
 
 const finishImport = async (page: Page, keepDone = false) => {
+    await acceptCorrections(page);
   await expect(page.getByRole("button", { name: "Подтвердить задачи", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Подтвердить задачи", exact: true }).click();
   await expect(page.getByText(/Завершённые задачи \(\d+\)/)).toBeVisible();
@@ -55,6 +57,7 @@ const finishImport = async (page: Page, keepDone = false) => {
     for (const select of await lifecycle.all()) await select.selectOption("keep-done");
   }
   await page.getByRole("button", { name: "Подтвердить", exact: true }).click();
+    await applyReview(page);
   await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 60_000 });
   await expect(page.getByTestId("workspace-save-status-label")).toHaveText("Сохранено", { timeout: 60_000 });
 };
@@ -98,7 +101,19 @@ test("PR smoke: time doctor completed tasks preserve same-resource same-day sour
       `${workspace.projectName},Polina Efremova,6.1.2 Проверка видео,10/05/2026,0:04:11`].join("\n");
     await uploadCsvToHiddenInput(page, "time-doctor-import-file-input", "td-completed-batch.csv", csv);
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("1:03");
+    const projectState = (url:URL) => url.pathname.endsWith("/api/state") && url.searchParams.get("projectId")===workspace.projectId;
+    let sends=0;
+    await page.route(projectState,async route=>{
+      if(route.request().method()!=="PATCH" || !route.request().postDataJSON()?.importOperation) return route.continue();
+      sends++;
+      const savedResponse=await route.fetch();
+      expect(savedResponse.ok()).toBe(true);
+      // The server committed but the proxy lost the acknowledgment body.
+      return route.fulfill({response:savedResponse,body:"",status:200});
+    });
     await finishImport(page, true);
+    await page.unroute(projectState);
+    expect(sends).toBe(1);
     const after = (await (await request.get(stateUrl)).json()).state as Snapshot;
     expectReceipt(after, 4, 3778);
     expect(reportWindowSeconds(after) - reportWindowSeconds(before)).toBe(3778);

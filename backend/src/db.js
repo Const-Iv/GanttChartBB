@@ -423,7 +423,7 @@ const validateTimeDoctorImportReceipts = ({ entry, afterState }) => {
     const sourceRowId = typeof receipt.sourceRowId === "string" ? receipt.sourceRowId.trim() : "";
     const seconds = Number(receipt.seconds);
     const status = receipt.status;
-    if (!sourceRowId || seenSourceRowIds.has(sourceRowId) || !Number.isInteger(seconds) || seconds <= 0) {
+    if (!sourceRowId || seenSourceRowIds.has(sourceRowId) || !Number.isSafeInteger(seconds) || seconds < 0 || (seconds === 0 && !(status === "blocked" && receipt.operation === "skip" && receipt.reason && receipt.seconds === 0))) {
       throw createImportRollbackError("IMPORT_RECEIPT_INVALID", "Time Doctor row receipt identity or seconds are invalid.");
     }
     if (!["applied", "duplicate", "excluded", "blocked", "conflict"].includes(status)) {
@@ -2179,6 +2179,19 @@ const MIGRATIONS = [
         db.exec("ALTER TABLE tasks ADD COLUMN manual_start_day TEXT");
       }
     },
+  },
+  {
+    id: "20261224_personal_hours_drafts",
+    description: "Separate private hours review decisions from project snapshots",
+    apply: () => db.exec(`CREATE TABLE IF NOT EXISTS project_hours_drafts (
+      project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      principal_key TEXT NOT NULL,
+      report_key TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      content TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      PRIMARY KEY (project_id, principal_key, report_key)
+    )`),
   },
 ];
 
@@ -6568,8 +6581,78 @@ const closeManualMove = (projectId, principal, id) => db.transaction(() => {
   return "closed";
 }).immediate();
 
+const personalHoursDrafts = (projectId, principal, key, action, draft) => {
+  const scope = [resolveProjectId(projectId), normalizeProjectViewPrincipal(principal)];
+  if (action === "list") return db.prepare(`SELECT report_key as id, file_name as name, updated_at as saved
+    FROM project_hours_drafts WHERE project_id=? AND principal_key=? ORDER BY updated_at DESC`).all(...scope);
+  if (!/^(time-tracker|time-doctor)-[a-f0-9]{64}$/.test(key)) throw new Error("Invalid report");
+  const where = "WHERE project_id=? AND principal_key=? AND report_key=?";
+  if (action === "get") {
+    const row = db.prepare("SELECT content FROM project_hours_drafts " + where).get(...scope, key);
+    return row ? JSON.parse(row.content) : null;
+  }
+  if (action === "clear") {
+    db.prepare("DELETE FROM project_hours_drafts " + where).run(...scope, key);
+    return { ok: true };
+  }
+  if (action !== "save" || draft?.version !== 1 || typeof draft.fileName !== "string" ||
+    !Array.isArray(draft.decisions) || draft.id !== key || !key.endsWith("-" + draft.sourceHash) ||
+    !!draft.report !== key.startsWith("time-tracker-")) throw new Error("Invalid draft");
+  const previous = db.prepare("SELECT content FROM project_hours_drafts " + where).get(...scope, key);
+  const pending = previous && JSON.parse(previous.content).pending;
+  if (pending && pending.entryId !== draft.rejectedEntryId) throw new Error("Review requires readback");
+  if (draft.pending && (typeof draft.pending.entryId !== "string" || !draft.pending.entryId ||
+      !Number.isSafeInteger(draft.pending.revision) || !/^[a-f0-9]{64}$/.test(draft.pending.signature))) throw new Error("Invalid pending review");
+  const content = JSON.stringify(draft);
+  if (/"(?:token|apiKey|accessToken|password|authorization|secret)"\s*:/i.test(content)) throw new Error("Invalid data");
+  db.prepare(`INSERT INTO project_hours_drafts(project_id,principal_key,report_key,file_name,content,updated_at)
+    VALUES (?,?,?,?,?,?) ON CONFLICT (project_id,principal_key,report_key) DO UPDATE SET
+    file_name=excluded.file_name,content=excluded.content,updated_at=excluded.updated_at`)
+    .run(...scope, key, draft.fileName, content, Date.now());
+  return { ok: true };
+};
+
+// A preview runs the same validation, normalization and history writes inside a
+// savepoint. No changes, including the idempotency receipt, survive the probe.
+const reviewedImport = (payload, projectId, principal, preview) => {
+  const op = payload?.importOperation;
+  if (op?.type !== "apply" || !["time-tracker", "time-doctor"].includes(op.kind) ||
+      !Number.isSafeInteger(payload.write?.baseProjectRevision) || !payload.write?.changeId ||
+      payload.resourceOperation || isManualMoveId(payload.write.changeId)) {
+    throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Нужен отчёт и версия проекта.");
+  }
+  const rollback = new Error("Preview complete");
+  let result;
+  try {
+    return db.transaction(() => {
+      const before = preview ? loadProjectState(projectId) : null;
+      const ack = applyProjectChanges(payload, projectId, principal);
+      if (ack.replayed) {
+        if (preview) throw createImportRollbackError("IMPORT_OPERATION_INVALID", "Эта попытка уже сохранена. Проверьте историю.");
+        return ack;
+      }
+      const after = loadProjectState(projectId);
+      // Only the server's recording time is assigned at commit. Source timestamps are part of the result.
+      const history = after.importHistory.map(entry => entry.id === op.entry.id ? { ...entry, importedAt: null } : entry);
+      const digest = createHash("sha256").update(JSON.stringify([projectId, ack.projectRevision, { ...after, importHistory: history }])).digest("hex");
+      if (!preview) {
+        if (op.reviewDigest !== digest) throw createImportRollbackError("IMPORT_REVIEW_CHANGED", "Результат отличается от утверждённого. Запись отменена.");
+        return ack;
+      }
+      result = { before, after, digest, revision: ack.projectRevision };
+      throw rollback;
+    }).immediate();
+  } catch (error) {
+    if (error !== rollback) throw error;
+    return result;
+  }
+};
+
 const applyRevisionCheckedChanges = (payload, projectId, principal) => {
   const id = payload?.write?.changeId;
+  if (payload?.importOperation?.reviewDigest !== undefined || (typeof id === "string" && id.startsWith("reviewed-"))) {
+    return reviewedImport(payload, projectId, principal, false);
+  }
   if (!isManualMoveId(id)) return applyProjectChanges(payload, projectId, principal);
   const result = db.transaction(() => {
     const existing = readManualMoveOutcome(projectId, principal, id);
@@ -8797,6 +8880,8 @@ module.exports = {
   getResourceSafetyPreflight,
   loadProjectViewState,
   applyProjectChanges: applyRevisionCheckedChanges,
+  personalHoursDrafts,
+  previewHoursImport: (payload, projectId, principal) => reviewedImport(payload, projectId, principal, true),
   readManualMoveOutcome,
   closeManualMove,
   saveProjectState,

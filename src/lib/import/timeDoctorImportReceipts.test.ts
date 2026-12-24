@@ -16,6 +16,13 @@ const assignment = (overrides: Partial<TaskAssignment> = {}): TaskAssignment => 
 });
 
 describe("Time Doctor import receipts", () => {
+  it("accounts for invalid rows without inventing source time",()=>{
+    const receipts=buildTimeDoctorImportRowReceipts({preview:{decisions:[],sourceHash:"file",
+      blocked:[{id:"bad",rowNumber:8,taskName:"Task",resourceName:"Person",date:"invalid",hours:"invalid",reason:"Missing hours",skipKind:"invalid-time"}]},
+      assignmentsBefore:[],assignmentsAfter:[]});
+    expect(receipts).toMatchObject([{sourceRowId:"file:row-8",status:"blocked",seconds:0,operation:"skip"}]);
+    expect(summarizeTimeDoctorImportReceipts(receipts)).toMatchObject({sourceRowCount:1,blockedRowCount:1,appliedSeconds:0});
+  });
   it("keeps 28 row decisions as 28 ordered provenance receipts", () => {
     const sourceRows = Array.from({ length: 28 }, (_, index) => ({
       sourceRowId: `hash:row-${index + 2}`,

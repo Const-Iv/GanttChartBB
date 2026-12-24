@@ -64,7 +64,7 @@ const getExcludedReceiptStatus = (
   decision: TimeDoctorImportDecisionItem,
   hasExistingProvenance: boolean,
 ): TimeDoctorImportRowReceiptStatus => {
-  if (decision.autoSkipKind === "conflict") return "conflict";
+  if (decision.autoSkipKind === "conflict") return "excluded";
   if (decision.autoSkipKind === "duplicate" && hasExistingProvenance) return "duplicate";
   if (["incomplete-row", "other-project", "invalid-date", "invalid-time"].includes(decision.autoSkipKind ?? "")) {
     return "blocked";
@@ -80,7 +80,7 @@ export const buildTimeDoctorImportRowReceipts = ({
   administrativeWorkloadFactsAfter = [],
   resourceIdMap,
 }: {
-  preview: Pick<TimeDoctorImportPreview, "decisions">;
+  preview: Pick<TimeDoctorImportPreview, "decisions"> & Partial<Pick<TimeDoctorImportPreview,"blocked"|"sourceHash">>;
   assignmentsBefore: readonly TaskAssignment[];
   assignmentsAfter: readonly TaskAssignment[];
   administrativeWorkloadFactsBefore?: readonly AdministrativeWorkloadFact[];
@@ -95,7 +95,12 @@ export const buildTimeDoctorImportRowReceipts = ({
     administrativeWorkloadFactsAfter,
     indexProvenance(assignmentsAfter),
   );
-  const receipts: TimeDoctorImportRowReceipt[] = [];
+  const receipts: TimeDoctorImportRowReceipt[] = (preview.blocked ?? []).flatMap(item => item.rowNumber ? [{
+    sourceRowId: (preview.sourceHash ?? "unverified") + ":row-" + item.rowNumber,
+    rowNumber: item.rowNumber, taskId: null, resourceId: null, dateKey: null, seconds: item.seconds ?? 0,
+    status: "blocked" as const, operation: "skip" as const,
+    reason: [item.resourceName,item.taskName,item.date,item.hours,item.reason].join(" · "),
+  }] : []);
 
   preview.decisions.forEach((decision) => {
     (decision.sourceRows ?? []).forEach((row) => {

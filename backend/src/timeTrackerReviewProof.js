@@ -23,10 +23,16 @@ const decisions = (review, before, after) => {
   }
   const tasks = index(review.taskDecisions, "taskId");
   for (const choice of tasks.values()) {
-    if (!["hours-only", "mark-done", "reopen", "keep-done"].includes(choice.action) || (choice.currentResourceId !== undefined && !text(choice.currentResourceId)) || (choice.adjustActualWindow !== undefined && typeof choice.adjustActualWindow !== "boolean") || Object.keys(choice).some(key => !["taskId", "action", "currentResourceId", "adjustActualWindow"].includes(key))) fail();
+    const team = choice.currentResourceIds;
+    if (team !== undefined && (choice.currentResourceId !== undefined || !Array.isArray(team) || !team.length ||
+        team.length > 100 || !team.every(text) || new Set(team).size !== team.length)) fail();
+    if (!["hours-only", "mark-done", "reopen", "keep-done"].includes(choice.action) || (choice.currentResourceId !== undefined && !text(choice.currentResourceId)) || (choice.adjustActualWindow !== undefined && typeof choice.adjustActualWindow !== "boolean") || Object.keys(choice).some(key => !["taskId", "action", "currentResourceId", "currentResourceIds", "adjustActualWindow"].includes(key))) fail();
   }
   const resources = index(review.resourceDecisions, "resourceId");
-  for (const choice of resources.values()) if (!equal(Object.keys(choice), ["resourceId"])) fail();
+  for (const choice of resources.values()) {
+    if (Object.keys(choice).some(key => !["resourceId", "rates"].includes(key))) fail();
+    if (choice.rates !== undefined && (!Array.isArray(choice.rates) || !choice.rates.length)) fail();
+  }
   return { cells, tasks, resources };
 };
 
@@ -73,7 +79,15 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
     const unchanged = (old && next && old.hours === next.hours && equal(old.refs, next.refs) && old.fact?.id === next.fact?.id)
       || (!old && !next?.fact && next?.hours === 0 && !next.refs.length)
       || (!next && !old?.fact && old?.hours === 0 && !old.refs.length);
-    if (unchanged) continue;
+    if (unchanged) {
+      if (old?.hours && choices.resources.get(old.resourceId)?.rates) {
+        const from = rateBefore(old.resourceId, old.dateKey);
+        const to = rateAfter(old.resourceId, old.dateKey);
+        if (to === null) fail();
+        deltaAmount += (to - (from ?? 0)) * old.hours;
+      }
+      continue;
+    }
     const choice = choices.cells.get(key);
     if (!changedCells.has(key) && !(choice?.policy === "replace" && includedCells.has(key))) fail();
     const previous = stats(old);
@@ -99,7 +113,10 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
     for (const [cell, statsForCell, sign, resolver] of [[old, previous, -1, rateBefore], [next, current, 1, rateAfter]]) {
       if (!cell || (!statsForCell.ownSeconds && !statsForCell.rest)) continue;
       const rate = resolver(cell.resourceId, cell.dateKey);
-      if (rate === null) fail();
+      if (rate === null && !(sign < 0 && choices.resources.get(cell.resourceId)?.rates)) fail();
+      if (statsForCell.foreignTT.length && sign === 1) {
+        deltaAmount += checkedSum(statsForCell.foreignTT.map(ref => ref.seconds)) / 3600 * (rate - (rateBefore(cell.resourceId, cell.dateKey) ?? 0));
+      }
       deltaAmount += sign * (statsForCell.ownSeconds / 3600 + statsForCell.rest) * rate;
     }
     changed.add(key);
@@ -123,8 +140,17 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
   for (const [section, key] of [["resourceRates", "id"], ["resourceLoads", "id"], ["resourceCalendars", "resourceId"]]) {
     const oldRows = index(beforeState[section], key);
     const newRows = index(afterState[section], key);
-    for (const [id, row] of oldRows) if (!equal(row, newRows.get(id))) fail();
-    for (const [id, row] of newRows) if (!oldRows.has(id) && (oldResources.has(row.resourceId) || !newResources.has(row.resourceId) || !usedResources.has(row.resourceId))) fail();
+    const approvedRates = new Map();
+    if (section === "resourceRates") for (const choice of choices.resources.values()) {
+      for (const rate of choice.rates || []) {
+        if (!rate || approvedRates.has(rate.id) || rate.resourceId !== choice.resourceId ||
+            !Number.isFinite(rate.hourlyRate) || rate.hourlyRate < 0 || !equal(rate, newRows.get(rate.id)) ||
+            (oldRows.has(rate.id) && !equal(omit(oldRows.get(rate.id), ["hourlyRate"]), omit(rate, ["hourlyRate"])))) fail();
+        approvedRates.set(rate.id, rate);
+      }
+    }
+    for (const [id, row] of oldRows) if (!approvedRates.has(id) && !equal(row, newRows.get(id))) fail();
+    for (const [id, row] of newRows) if (!oldRows.has(id) && !approvedRates.has(id) && (oldResources.has(row.resourceId) || !newResources.has(row.resourceId) || !usedResources.has(row.resourceId))) fail();
   }
   const oldTasks = index(beforeState.tasksData);
   const newTasks = index(afterState.tasksData);
@@ -152,7 +178,10 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
     if (choice.action === "keep-done" && (task.status !== "done" || next.status !== "done" || next.progress !== task.progress)) fail();
     const assigned = next.assignedResources || [];
     if (!Array.isArray(assigned) || new Set(assigned).size !== assigned.length || assigned.some(resource => !newResources.has(resource) || (!(task.assignedResources || []).includes(resource) && !usedTasks.get(id)?.has(resource)))) fail();
-    if (choice.currentResourceId) {
+    if (choice.currentResourceIds) {
+      if (!equal(assigned, choice.currentResourceIds)) fail();
+      for (const resource of assigned) if (!after.assignments.has(JSON.stringify([id, resource]))) fail();
+    } else if (choice.currentResourceId) {
       if (!equal(assigned, [choice.currentResourceId]) || !newResources.has(choice.currentResourceId)) fail();
     } else if ((task.assignedResources || []).some(resource => !assigned.includes(resource))) fail();
   }
@@ -172,13 +201,20 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
   for (const id of newGroups.keys()) if (!oldGroups.has(id) && !newTaskGroups.has(id)) fail();
   for (const group of newTaskGroups) if (!newGroups.has(group)) fail();
   for (const section of ["roles", "taskTypes", "workNorms", "epicTemplates", "administrativeWorkloadNorms", "resourcePayments", "serviceExpenses", "reportingPeriods"]) if (!equal(beforeState[section] || [], afterState[section] || [])) fail();
+  const plannedUnits = (choice, resourceId) => {
+    const team = choice?.currentResourceIds;
+    if (!team) return choice?.currentResourceId === resourceId ? 100 : 0;
+    const pos = team.indexOf(resourceId);
+    return pos < 0 ? 0 : Math.floor(100 / team.length) + Number(pos < 100 % team.length);
+  };
   const affectedAssignments = new Set([...changed].map(key => before.cells.get(key) || after.cells.get(key)).filter(cell => cell.taskId !== null).map(cell => JSON.stringify([cell.taskId, cell.resourceId])));
   for (const [key, assignment] of before.assignments) {
     const next = after.assignments.get(key);
     const choice = choices.tasks.get(assignment.taskId);
+    if (choice?.currentResourceIds && next?.units !== plannedUnits(choice, assignment.resourceId)) fail();
     const unitsChanged = next && next.units !== assignment.units;
-    if (!next || !equal(omit(assignment, ["actualHours", "actualDaily", "actualProvenance", ...(choice?.currentResourceId ? ["units"] : [])]), omit(next, ["actualHours", "actualDaily", "actualProvenance", ...(choice?.currentResourceId ? ["units"] : [])]))) fail();
-    if (unitsChanged && (!touchedTasks.has(assignment.taskId) || next.units !== (assignment.resourceId === choice.currentResourceId ? 100 : 0))) fail();
+    if (!next || !equal(omit(assignment, ["actualHours", "actualDaily", "actualProvenance", ...((choice?.currentResourceId || choice?.currentResourceIds) ? ["units"] : [])]), omit(next, ["actualHours", "actualDaily", "actualProvenance", ...((choice?.currentResourceId || choice?.currentResourceIds) ? ["units"] : [])]))) fail();
+    if (unitsChanged && (!touchedTasks.has(assignment.taskId) || next.units !== plannedUnits(choice, assignment.resourceId))) fail();
     if (affectedAssignments.has(key)) {
       const previousHours = round(assignment.actualHours, 8);
       // Older imports stored the sum of the individually rounded daily entries.
@@ -187,8 +223,9 @@ const validateTimeTrackerReviewDomain = ({ entry, beforeState, afterState, befor
     } else if (!equal(omit(assignment, ["units"]), omit(next, ["units"]))) fail();
   }
   for (const [key, assignment] of after.assignments) if (!before.assignments.has(key)) {
-    const current = choices.tasks.get(assignment.taskId)?.currentResourceId === assignment.resourceId;
-    if (assignment.units !== 100 || (!usedTasks.get(assignment.taskId)?.has(assignment.resourceId) && !current) || round(assignment.actualHours, 8) !== assignmentTotal(assignment)) fail();
+    const choice = choices.tasks.get(assignment.taskId);
+    const current = plannedUnits(choice, assignment.resourceId) > 0;
+    if (assignment.units !== (choice?.currentResourceIds ? plannedUnits(choice, assignment.resourceId) : 100) || (!usedTasks.get(assignment.taskId)?.has(assignment.resourceId) && !current) || round(assignment.actualHours, 8) !== assignmentTotal(assignment)) fail();
   }
   return { deltaHours: round(totalHours, 4), deltaAmount: round(deltaAmount, 2), foreignDeltaHours: round(foreignDeltaHours, 8) };
 };

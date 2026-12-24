@@ -129,6 +129,8 @@ export type TimeDoctorTargetDrift = {
 };
 
 export type TimeDoctorImportBlockedItem = {
+  rowNumber?: number;
+  seconds?: number;
   id: string;
   taskName: string;
   resourceName: string;
@@ -2470,7 +2472,8 @@ const simulateTimeDoctorDecisions = ({
 };
 
 export const buildTimeDoctorMaterializationPlan = (preview: TimeDoctorImportPreview) => {
-  const steps = simulateTimeDoctorDecisions({ preview });
+  const aliases = new Map(preview.newResources.map(r => [r.id, r.matchedResourceId || r.id]));
+  const steps = simulateTimeDoctorDecisions({ preview, resolveResourceId: id => aliases.get(id) || id });
   const appliedDecisionIds = new Set(steps.filter(step => step.applied).map(step => step.decision.id));
   const decisions = preview.decisions.filter(decision => appliedDecisionIds.has(decision.id));
   const resourceIds = new Set(decisions.map(decision => decision.resourceId));
@@ -2489,6 +2492,7 @@ export type TimeDoctorNewTargetAggregate = {
 
 export const buildTimeDoctorNewTargetAggregates = (preview: TimeDoctorImportPreview) => {
   const aggregatesByTargetIdentity = new Map<string, TimeDoctorNewTargetAggregate>();
+  const aliases = new Map(preview.newResources.map(r => [r.id, r.matchedResourceId || r.id]));
   buildTimeDoctorMaterializationPlan(preview).decisions.forEach(decision => {
     if (
       decision.administrativeCategory ||
@@ -2498,7 +2502,7 @@ export const buildTimeDoctorNewTargetAggregates = (preview: TimeDoctorImportPrev
     ) {
       return;
     }
-    const targetIdentityKey = getTimeDoctorEffectiveTargetIdentityKey(decision);
+    const targetIdentityKey = getTimeDoctorEffectiveTargetIdentityKey(decision, aliases.get(decision.resourceId));
     const current = aggregatesByTargetIdentity.get(targetIdentityKey) ?? { plannedHours: 0, dateKeys: [] };
     aggregatesByTargetIdentity.set(targetIdentityKey, {
       plannedHours: roundHoursValue(
@@ -2566,10 +2570,12 @@ export const buildTimeDoctorImportEffectSummary = ({
   preview,
   resources,
   resourceRates,
+  originalRates = resourceRates,
 }: {
   preview: TimeDoctorImportPreview;
   resources: Resource[];
   resourceRates: ResourceRateEntry[];
+  originalRates?: ResourceRateEntry[];
 }): TimeDoctorImportEffectSummary => {
   const resourceById = new Map(resources.map((resource) => [resource.id, resource]));
   const newResourceById = new Map(preview.newResources.map((resource) => [resource.id, resource]));
@@ -2616,9 +2622,10 @@ export const buildTimeDoctorImportEffectSummary = ({
         const targetKey = old.taskId ?? `admin:${old.resourceId}:${old.category}`;
         const key = `${targetKey}|${old.resourceId}|${old.dateKey}`;
         const rate = getEffectiveTimeDoctorRate({ resourceId: old.resourceId, resource: resourceById.get(old.resourceId) ?? null, newResource: null, resourceRates, date });
+        const oldRate = getEffectiveTimeDoctorRate({ resourceId: old.resourceId, resource: resourceById.get(old.resourceId) ?? null, newResource: null, resourceRates: originalRates, date });
         const originalHours = originalHoursByCell.get(key) ?? 0;
         const metric = affectedByKey.get(key) ?? {
-          resourceId: old.resourceId, existingHours: originalHours, existingAmount: metricMoney(originalHours * rate),
+          resourceId: old.resourceId, existingHours: originalHours, existingAmount: metricMoney(originalHours * oldRate),
           resultingHours: originalHours, resultingAmount: metricMoney(originalHours * rate),
         };
         metric.resultingHours -= old.reference.seconds / 3600;
@@ -2682,7 +2689,10 @@ export const buildTimeDoctorImportEffectSummary = ({
       existingHours += previousHoursAtTarget;
     }
     const incomingAmount = metricMoney(incomingHours * rate);
-    const existingAmount = metricMoney(existingHours * rate);
+    const previousRate = getEffectiveTimeDoctorRate({
+      resourceId: step.effectiveResourceId, resource, newResource, resourceRates: originalRates, date,
+    });
+    const existingAmount = metricMoney(existingHours * previousRate);
     const resultingAmount = metricMoney(resultingHours * rate);
     const deltaHours = roundHoursValue(resultingHours - existingHours, TIME_DOCTOR_IMPORTED_HOURS_PRECISION);
     const deltaAmount = roundMoneyValue(resultingAmount - existingAmount);
@@ -3151,7 +3161,7 @@ export const deriveTimeDoctorCompletedConflicts = (
       addedDaily: { ...assessment.appliedDaily },
       mergedDaily: { ...assessment.mergedDaily },
       mergedActualHours: assessment.mergedActualHours,
-      resolution: resolutionByKey?.[key] || "reopen",
+      resolution: resolutionByKey?.[targetTask.id] ?? resolutionByKey?.[key] ?? "reopen",
       planHours: targetTask.work ?? 0,
       actualHoursBefore: assessment.targetAssignment?.actualHours ?? 0,
       appliedSourceRows: assessment.appliedSourceRows.map(row => ({ ...row })),
@@ -3309,6 +3319,8 @@ export const buildTimeDoctorImportPreview = ({
       blockedIndex += 1;
       blocked.push({
         id: `blocked-${blockedIndex}`,
+        rowNumber,
+        seconds: Math.max(0, Math.round((parseImportDuration(timeRaw) ?? 0) * 3600)),
         taskName: taskName || "—",
         resourceName: userName || "—",
         date: dateRaw || "—",

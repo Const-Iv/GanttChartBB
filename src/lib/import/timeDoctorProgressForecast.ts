@@ -46,6 +46,7 @@ export const buildTimeDoctorProgressForecast = ({
   const taskIndexById = new Map(tasksAfter.map((task, index) => [task.id, index]));
   const materialized = buildTimeDoctorMaterializationPlan(preview).decisions;
   const newTargetPlannedHours = buildTimeDoctorNewTargetPlannedHours(preview);
+  const aliases = new Map(preview.newResources.map(r => [r.id, r.matchedResourceId || r.id]));
   const newDecisionGroups = new Map<string, typeof materialized>();
 
   materialized.forEach(decision => {
@@ -64,7 +65,7 @@ export const buildTimeDoctorProgressForecast = ({
       }
       return;
     }
-    const key = getTimeDoctorEffectiveTargetIdentityKey(decision);
+    const key = getTimeDoctorEffectiveTargetIdentityKey(decision, aliases.get(decision.resourceId));
     const decisions = newDecisionGroups.get(key) ?? [];
     decisions.push(decision);
     newDecisionGroups.set(key, decisions);

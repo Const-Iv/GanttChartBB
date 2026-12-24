@@ -382,6 +382,7 @@ export type ProjectImportOperation =
       type: "apply";
       kind: ProjectImportHistoryKind;
       entry: ProjectImportHistoryEntry;
+      reviewDigest?: string;
       rowReceipts?: TimeDoctorImportRowReceipt[];
     }
   | {
@@ -1842,6 +1843,30 @@ export async function closeManualMoveAttempt(projectId: string, id: string): Pro
   const {outcome}=await response.json();
   if (outcome!=="saved" && outcome!=="closed") throw new Error("Исход попытки неизвестен.");
   return outcome;
+}
+
+export async function hoursDraftRequest<T>(projectId: string | undefined, method: "GET" | "PUT" | "DELETE", id?: string, body?: unknown): Promise<T> {
+  const path = "/api/state/hours-drafts" + (id ? "/" + encodeURIComponent(id) : "");
+  const response = await fetchWithSession(buildProjectUrl(path, projectId), {
+    method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), cache: "no-store",
+  });
+  if (!response.ok) throw new Error("Не удалось открыть или сохранить личный черновик.");
+  return response.json();
+}
+
+export async function previewHoursImport(input: ProjectChangesInput, projectId?: string) {
+  if (input.write?.baseProjectRevision == null) throw new Error("Нет версии проекта для проверки.");
+  const response = await fetchWithSession(buildProjectUrl("/api/state/import-review", projectId), {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(serializeProjectChanges(input)),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new ProjectWriteError(data.error || "Проверка не выполнена", response.status, data.code);
+  if (!data.before || !data.after || !/^[a-f0-9]{64}$/.test(data.digest) || data.revision !== input.write.baseProjectRevision + 1) {
+    throw new Error("Сервер не подтвердил результат проверки.");
+  }
+  return { before: deserializeSnapshot(data.before), after: deserializeSnapshot(data.after),
+    digest: String(data.digest), revision: Number(data.revision) };
 }
 
 export const saveProjectChanges = async (

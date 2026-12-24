@@ -1,3 +1,4 @@
+import { acceptCorrections, applyReview } from "./hours-review";
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import "./diagnostics.flow";
 import "./planning-data.flow";
@@ -3208,6 +3209,7 @@ test("PR smoke: time doctor keeps 28 source rows truthful on desktop and 390px",
     const confirmButton = page.getByTestId("time-doctor-task-footer").getByRole("button", { name: "Подтвердить задачи" });
     await expect(confirmButton).toBeEnabled();
     await confirmButton.click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden();
 
     await page.reload({ waitUntil: "domcontentloaded" });
@@ -3452,7 +3454,9 @@ test("PR smoke: time doctor import normalizes structured unknown title and appli
 
     const confirmStaffButton = page.getByRole("button", { name: "Подтвердить сотрудников" });
     await expect(confirmStaffButton).toBeVisible();
+    await acceptCorrections(page);
     await confirmStaffButton.click();
+    await applyReview(page);
 
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
@@ -3679,8 +3683,12 @@ test("PR smoke: time doctor moves date-only matches and keeps named blockers vis
     await blockingCard.getByRole("combobox").first().click();
     await blockingCard.getByRole("option", { name: "Создать новую задачу", exact: true }).click();
     await expect(blockingBanner).toBeHidden();
+    await page.getByRole("button",{name:/^Внимание ·/}).click();
+    await page.getByRole("article").filter({hasText:"Курс 4.1.6 ТЗ слайды"}).getByLabel(/Перестроить план/).check();
+    await page.getByRole("button",{name:/^Внимание ·/}).click();
     await expect(confirmButton).toBeEnabled();
     await confirmButton.click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
     await page.reload({ waitUntil: "domcontentloaded" });
 
@@ -4198,6 +4206,7 @@ test("PR smoke: manual Time Doctor target replaces the current assignee and pres
     await expect(confirmButton).toBeVisible();
     await page.setViewportSize({ width: 1353, height: 1000 });
     await confirmButton.click();
+    await applyReview(page);
     await expect(importHeading).toBeHidden({ timeout: 30_000 });
 
     const assertPersistedReplacement = async () => {
@@ -4320,9 +4329,14 @@ test("PR smoke: manual Time Doctor target replaces the current assignee and pres
       await ambiguousTarget.click();
     }
     const ambiguousConfirm = page.getByRole("button", { name: "Подтвердить задачи" });
+    await expect(ambiguousConfirm).toBeDisabled();
+    await page.getByRole("button", {name:/^Нужно решение/}).click();
+    const team = page.getByRole("group", { name: "Кто продолжит работу по плану" });
+    await expect(team).toBeVisible();
+    await team.getByRole("checkbox").first().check();
+    await team.getByRole("checkbox").last().check();
+    await expect(page.getByText("Черновик сохранён", {exact:true})).toBeVisible();
     await expect(ambiguousConfirm).toBeEnabled();
-    await ambiguousConfirm.click();
-    await expect(page.getByText(/для одной задачи вручную выбраны разные сотрудники Time Doctor/)).toBeVisible();
     await expect(importHeading).toBeVisible();
     const afterAmbiguousAttempt = await loadQaProjectState(page, workspace.projectId);
     expect(afterAmbiguousAttempt.state?.importHistory?.filter(entry => entry.kind === "time-doctor")).toHaveLength(1);
@@ -4331,6 +4345,24 @@ test("PR smoke: manual Time Doctor target replaces the current assignee and pres
     ]);
     await page.getByRole("button", { name: "Отменить" }).click();
     await expect(importHeading).toBeHidden();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.getByText(/Личные черновики/).click();
+    await page.getByRole("button",{name:/Продолжить · td-assignee-ambiguity/}).click();
+    await expect(ambiguousConfirm).toBeEnabled();
+    await ambiguousConfirm.click();
+    await expect(page.getByTestId("hours-import-result")).toBeVisible();
+    await page.setViewportSize({width:390,height:844});
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+    await expect(page.getByRole("button",{name:"Применить импорт"})).toBeInViewport();
+    await applyReview(page);
+    await expect(importHeading).toBeHidden();
+    const shared=await loadQaProjectState(page,workspace.projectId);
+    expect(shared.state?.tasksData?.find(task=>task.id===targetTaskId)?.assignedResources?.sort()).toEqual([vladId,polinaId].sort());
+    for(const id of [vladId,polinaId]) {
+      const row=shared.state?.assignments?.find(a=>a.taskId===targetTaskId && a.resourceId===id);
+      expect(row?.units).toBe(50);
+      expect(row?.actualDaily?.["2026-08-22"]).toBe(0.5);
+    }
   });
 
   expect(runtimeErrors).toEqual([]);
@@ -4403,7 +4435,9 @@ test("PR smoke: time doctor import accepts any non-empty name and searches candi
     await confirmTasksButton.click();
 
     const confirmStaffButton = page.getByRole("button", { name: "Подтвердить сотрудников" });
+    await acceptCorrections(page);
     if (await confirmStaffButton.isVisible()) await confirmStaffButton.click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
     await openTasksTab(page);
@@ -4580,6 +4614,7 @@ test("PR smoke: time doctor daily import writes an administrative fact without a
     const confirmButton = page.getByRole("button", { name: "Подтвердить задачи" });
     await expect(confirmButton).toBeEnabled();
     await confirmButton.click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
     const reloaded = await loadQaProjectState(page, workspace.projectId);
@@ -4776,7 +4811,7 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
     await expect(page.getByText("Режим: только часы", { exact: true })).toHaveCount(0);
     await expect(page.getByTestId("time-doctor-effect-manifest")).toHaveCount(0);
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("1:11");
-    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Подтвердить задачи" })).toBeDisabled();
 
     const daryaDetails = await expandTimeDoctorDecisionRow(page, "Админ ручной");
     const daryaCard = daryaDetails.locator('[data-time-doctor-review-blocking]').first();
@@ -4794,7 +4829,13 @@ test("PR smoke: time doctor import keeps same-run rows after marking shared targ
     const completeTaskCheckbox = daryaCard.getByLabel("Завершить задачу");
     await completeTaskCheckbox.check();
     await expect(completeTaskCheckbox).toBeChecked();
+    await page.getByRole("button",{name:/^Нужно решение/}).click();
+    const members=page.getByRole("group",{name:"Кто продолжит работу по плану"}).getByRole("checkbox");
+    await expect(members).toHaveCount(3);
+    for (const member of await members.all()) await member.check();
+    await page.getByRole("button",{name:/^Нужно решение/}).click();
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
     await expect
@@ -5074,6 +5115,7 @@ test("PR smoke: time doctor can create a task from catalog search", async ({ pag
     await expect(targetPicker).toHaveText(/Монтаж 1 минуты видео/);
 
     await page.getByRole("button", { name: "Подтвердить задачи" }).click();
+    await applyReview(page);
     await expect(page.getByRole("heading", { name: "Импорт Time Doctor" })).toBeHidden({ timeout: 30_000 });
 
     await openTasksTab(page);
