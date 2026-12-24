@@ -2,6 +2,33 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-24 13:18:19 — TRIZ_APPLIED
+- Task ID: 20261224-092348-8bf3
+- Branch: codex/20261224-092348-8bf3-timetracker
+- Title: План и интерактивный разбор конфликтов импорта Time Tracker и Time Doctor
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- Summary: Разделили авторство фактических часов и плановые назначения. Сохраняем вклад каждого без удвоения нагрузки. Пробная запись с откатом и повторное чтение проверяют, что сохраняется утверждённый результат.
+- Details: {"applied_at":"2026-12-24 13:18:19"}
+
+## 2026-12-24 12:15:45 — TRIZ_TRIGGER
+- Task ID: 20261224-092348-8bf3
+- Branch: codex/20261224-092348-8bf3-timetracker
+- Title: План и интерактивный разбор конфликтов импорта Time Tracker и Time Doctor
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["интерактивный","разбор","конфликтов","импорта","tracker","doctor","routes","state","timetrackerreviewproof","contracts","dbtimetrackerimporttest","timetrackerreviewprooftest","pagebudgetuitest","import","timedoctorimportplanner","timedoctorimportreceiptstest","timedoctorimportreceipts","timedoctorprogressforecast","timetrackerreviewplannertest","prsmokespec","timedoctorbatchflow","timetrackerrestoreflow","202612240924importreview","hoursimportreview","designreview","importreview","importreviewtest","hoursdraft","hoursreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликтов"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
+## 2026-12-24 09:34:33 — TRIZ_TRIGGER
+- Task ID: 20261224-092348-8bf3
+- Branch: codex/20261224-092348-8bf3-timetracker
+- Title: План и интерактивный разбор конфликтов импорта Time Tracker и Time Doctor
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["интерактивный","разбор","конфликтов","импорта","tracker","doctor","202612240924importreview","designreview","importreview","importreviewtest"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликтов"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"конфликтов"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"doctor"},{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"интерактивный"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"конфликтов"}]}}
+
 ## 2026-12-21 10:29:03 — TRIZ_TRIGGER
 - Task ID: 20261118-185155-17e2
 - Branch: codex/20261118-185155-17e2-timetracker

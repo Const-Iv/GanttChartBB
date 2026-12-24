@@ -43685,6 +43685,15 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-21 10:31:03
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+- autocommit_applied: true
+- autocommit_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261118-185155-17e2 -->
 
 ## Task 20261130-111840-8129 — hand plan
@@ -44183,3 +44192,212 @@
 - prepared_sha: 8708d0362a4c36fd7f0400cf2e177d188740a586
 
 <!-- /TASK:20261211-170833-9b91 -->
+
+## Task 20261222-091729-6e51 — баг импорта бюджета
+<!-- TASK:20261222-091729-6e51 -->
+- Task ID: `20261222-091729-6e51`
+- Title: баг импорта бюджета
+- Branch: `codex/20261222-091729-6e51-bag-importa-byudzheta`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261222-091729-6e51/gantt-bb-bag-importa-byudzheta`
+- Created At: 2026-12-22 09:17:30
+- Base Ref: `origin/main`
+- Start SHA: `0e20ac885c4e6850c1b7194d59c21041c57efed0`
+
+### START — 2026-12-22 09:17:30
+- task_id: 20261222-091729-6e51
+- title: баг импорта бюджета
+- branch: codex/20261222-091729-6e51-bag-importa-byudzheta
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261222-091729-6e51/gantt-bb-bag-importa-byudzheta
+- base_ref: origin/main
+- start_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) баг импорта бюджета
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-12-22 09:17:47
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+<!-- /TASK:20261222-091729-6e51 -->
+
+## Task 20261222-120845-a49f — spannercg
+<!-- TASK:20261222-120845-a49f -->
+- Task ID: `20261222-120845-a49f`
+- Title: spannercg
+- Branch: `codex/20261222-120845-a49f-spannercg`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261222-120845-a49f/gantt-bb-spannercg`
+- Created At: 2026-12-22 12:08:45
+- Base Ref: `origin/main`
+- Start SHA: `0e20ac885c4e6850c1b7194d59c21041c57efed0`
+
+### START — 2026-12-22 12:08:45
+- task_id: 20261222-120845-a49f
+- title: spannercg
+- branch: codex/20261222-120845-a49f-spannercg
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261222-120845-a49f/gantt-bb-spannercg
+- base_ref: origin/main
+- start_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) spannercg
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-12-22 12:09:58
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+<!-- /TASK:20261222-120845-a49f -->
+
+## Task 20261224-092348-8bf3 — План и интерактивный разбор конфликтов импорта Time Tracker и Time Doctor
+<!-- TASK:20261224-092348-8bf3 -->
+- Task ID: `20261224-092348-8bf3`
+- Title: План и интерактивный разбор конфликтов импорта Time Tracker и Time Doctor
+- Branch: `codex/20261224-092348-8bf3-timetracker`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261111-153751-1ff3/gantt-bb-timetracker`
+- Created At: 2026-12-24 09:23:48
+- Base Ref: `main`
+- Start SHA: `0e20ac885c4e6850c1b7194d59c21041c57efed0`
+
+### CYCLE_START — 2026-12-24 09:23:48
+- workspace_id: 20261111-153751-1ff3
+- previous_task_id: 20261118-185155-17e2
+- cycle_number: 6
+- receipt_digest: 6354b667646ca76f893e8ab7313e95f655fa03e2963f8b61822ee3bf390ef67a
+- base_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+
+### QA_ATTEMPT #1 — 2026-12-24 09:31:09
+- status: FAIL
+- exit_code: 130
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 130
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-24 09:34:33
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: plans/2026-12-24-0924-import-review.md, src/app/design-review/import-review/, src/lib/design-review/importReview.test.ts, src/lib/design-review/importReview.ts
+- details: {"crossModuleConflict":{"zones":["core","ui"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["интерактивный","разбор","конфликтов","импорта","tracker","doctor","202612240924importreview","designreview","importreview","importreviewtest"],"matches":[{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликтов"},{"source":"plans/2026-03-02-1234-td-import-merge-override.md","token":"конфликтов"},{"source":"plans/2026-03-04-1732-busy-button-indicators.md","token":"doctor"},{"source":"plans/2026-03-10-1825-actionable-overload-highlight.md","token":"интерактивный"},{"source":"plans/2026-03-13-1222-finish-publish-stabilization.md","token":"конфликтов"}]}}
+
+### QA_ATTEMPT #2 — 2026-12-24 09:36:18
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-24 09:57:57
+- status: PASS
+- head_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+- qa_last_pass_at: 2026-12-24 09:57:57
+
+### PREVIEW_READY — 2026-12-24 09:57:58
+- source: qa_cycle
+- status: RUNNING
+- pid: 91424
+- frontend_url: http://127.0.0.1:3164/gant
+- backend_url: http://127.0.0.1:4164/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261224-092348-8bf3-timetracker-dev-all.log
+- prepared_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+
+### QA_ATTEMPT #3 — 2026-12-24 11:24:55
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-12-24 11:27:28
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-12-24 11:54:09
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-24 12:15:45
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: backend/src/db.js, backend/src/routes/state.js, backend/src/timeTrackerReviewProof.js, backend/tests/contracts/db-time-tracker-import.test.mjs, backend/tests/contracts/time-tracker-review-proof.test.mjs, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/api.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorImportReceipts.test.ts, src/lib/import/timeDoctorImportReceipts.ts, src/lib/import/timeDoctorProgressForecast.ts, src/lib/import/timeTrackerReviewPlanner.test.ts, src/lib/import/timeTrackerReviewProof.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/time-doctor-batch.flow.ts, tests/e2e/time-tracker-restore.flow.ts, plans/2026-12-24-0924-import-review.md, src/app/HoursImportReview.tsx, src/app/design-review/import-review/, src/lib/design-review/importReview.test.ts, src/lib/design-review/importReview.ts, src/lib/import/hoursDraft.ts, src/lib/import/hoursReview.ts, tests/e2e/hours-review.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["интерактивный","разбор","конфликтов","импорта","tracker","doctor","routes","state","timetrackerreviewproof","contracts","dbtimetrackerimporttest","timetrackerreviewprooftest","pagebudgetuitest","import","timedoctorimportplanner","timedoctorimportreceiptstest","timedoctorimportreceipts","timedoctorprogressforecast","timetrackerreviewplannertest","prsmokespec","timedoctorbatchflow","timetrackerrestoreflow","202612240924importreview","hoursimportreview","designreview","importreview","importreviewtest","hoursdraft","hoursreview"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1453-planning-mode-and-text-plan.md","token":"конфликтов"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
+### QA_ATTEMPT #6 — 2026-12-24 12:22:34
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-24 12:46:00
+- status: PASS
+- head_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+- qa_last_pass_at: 2026-12-24 12:46:00
+
+### PREVIEW_READY — 2026-12-24 12:46:00
+- source: qa_cycle
+- status: RUNNING
+- pid: 60498
+- frontend_url: http://127.0.0.1:3164/gant
+- backend_url: http://127.0.0.1:4164/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261224-092348-8bf3-timetracker-dev-all.log
+- prepared_sha: 0e20ac885c4e6850c1b7194d59c21041c57efed0
+
+### TRIZ_APPLIED — 2026-12-24 13:18:19
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence, qa_repeat_stage
+- summary: Разделили авторство фактических часов и плановые назначения. Сохраняем вклад каждого без удвоения нагрузки. Пробная запись с откатом и повторное чтение проверяют, что сохраняется утверждённый результат.
+
+### QA_ATTEMPT #7 — 2026-12-24 13:19:52
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-24 13:19:55
+- qa_status: PASS
+- commit_sha: c136ab01c19f8fc12554a3b4e5835a6dfa2a8c8c
+- commit_message: Ver. 7.31 docs: time tracker time doctor | билд прошел
+- changed_files: backend/src/db.js, backend/src/routes/state.js, backend/src/timeTrackerReviewProof.js, backend/tests/contracts/db-time-tracker-import.test.mjs, backend/tests/contracts/time-tracker-review-proof.test.mjs, plans/2026-12-24-0924-import-review.md, src/app/HoursImportReview.tsx, src/app/design-review/import-review/examples.tsx, src/app/design-review/import-review/page.tsx, src/app/design-review/import-review/review.module.css, src/app/page.budget-ui.test.ts, src/app/page.tsx, src/lib/api.ts, src/lib/design-review/importReview.test.ts, src/lib/design-review/importReview.ts, src/lib/import/hoursDraft.ts, src/lib/import/hoursReview.ts, src/lib/import/timeDoctorImportPlanner.ts, src/lib/import/timeDoctorImportReceipts.test.ts, src/lib/import/timeDoctorImportReceipts.ts, src/lib/import/timeDoctorProgressForecast.ts, src/lib/import/timeTrackerReviewPlanner.test.ts, src/lib/import/timeTrackerReviewProof.ts, tests/e2e/hours-review.ts, tests/e2e/pr-smoke.spec.ts, tests/e2e/time-doctor-batch.flow.ts, tests/e2e/time-tracker-restore.flow.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-24 13:19:57
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261224-092348-8bf3-timetracker
+- merge_commit_sha: a431111b090e6e26fca8f12bc881ed79e0ed23c3
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261224-092348-8bf3 -->
