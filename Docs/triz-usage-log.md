@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-24 14:56:12 — TRIZ_TRIGGER
+- Task ID: 20261224-135214-b8eb
+- Branch: codex/20261224-135214-b8eb-logi-deystviy-prod
+- Title: логи действий прод
+- Status: required
+- Reasons: qa_repeat_stage
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["действий","codexmemory","diagnosticsoperator","diagnostics","schemad","schema","store","routes","state","workspaceimport","contracts","diagnosticshttptest","diagnosticscontracttest","diagnosticsperformance","components","budgetreserve","manualmovedialog","metrichelptooltip","periodplanningpanel","planningdataissues","projectaccess","projectslist","savedstatesdialogcontroller","teamplanspanel","weeklyreportpanel","diagnosticstest","gantt","usemanualmove","constraintpolicyflow","diagnosticsflow"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"schema"}]}}
+
+## 2026-12-24 14:22:02 — TRIZ_TRIGGER
+- Task ID: 20261224-135214-b8eb
+- Branch: codex/20261224-135214-b8eb-logi-deystviy-prod
+- Title: логи действий прод
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["действий","codexmemory","diagnosticsoperator","diagnostics","schemad","schema","store","routes","state","workspaceimport","diagnosticscontracttest","diagnosticsperformance","components","budgetreserve","manualmovedialog","metrichelptooltip","periodplanningpanel","planningdataissues","projectaccess","projectslist","savedstatesdialogcontroller","teamplanspanel","weeklyreportpanel","diagnosticstest","gantt","usemanualmove","diagnosticsflow","actions","report","contracts"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"schema"}]}}
+
 ## 2026-12-24 13:18:19 — TRIZ_APPLIED
 - Task ID: 20261224-092348-8bf3
 - Branch: codex/20261224-092348-8bf3-timetracker

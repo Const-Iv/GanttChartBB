@@ -1587,7 +1587,7 @@
 - Title: Prod DB manual operations
 - Branch: `main`
 - Worktree Path: `prod-maintenance`
-- Created At: 2026-12-03 14:33:03
+- Created At: 2026-12-24 13:54:56
 - Base Ref: `origin/main`
 - Start SHA: `-`
 
@@ -1802,6 +1802,13 @@
 ### DB_PROD_MIGRATE — 2026-12-03 14:33:03
 - label: local-e74e60b0e81d
 - backup_path: /data/backups/local-e74e60b0e81d-2026-12-03T11-30-04-409Z.sqlite
+- status: done
+- pending_before: 1
+- pending_after: 0
+
+### DB_PROD_MIGRATE — 2026-12-24 13:54:56
+- label: local-30d39b10
+- backup_path: /data/backups/local-30d39b10-2026-12-24T10-52-22-055Z.sqlite
 - status: done
 - pending_before: 1
 - pending_after: 0
@@ -44400,4 +44407,202 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-24 13:22:01
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: 30d39b100f632aa6a2cbf8898365324f63d43086
+- autocommit_applied: true
+- autocommit_sha: 30d39b100f632aa6a2cbf8898365324f63d43086
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261224-092348-8bf3 -->
+
+## Task 20261224-135214-b8eb — логи действий прод
+<!-- TASK:20261224-135214-b8eb -->
+- Task ID: `20261224-135214-b8eb`
+- Title: логи действий прод
+- Branch: `codex/20261224-135214-b8eb-logi-deystviy-prod`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261224-135214-b8eb/gantt-bb-logi-deystviy-prod`
+- Created At: 2026-12-24 13:52:14
+- Base Ref: `origin/main`
+- Start SHA: `30d39b100f632aa6a2cbf8898365324f63d43086`
+
+### START — 2026-12-24 13:52:14
+- task_id: 20261224-135214-b8eb
+- title: логи действий прод
+- branch: codex/20261224-135214-b8eb-logi-deystviy-prod
+- worktree_path: /Users/constantine.ivshin/.codex/worktrees/20261224-135214-b8eb/gantt-bb-logi-deystviy-prod
+- base_ref: origin/main
+- start_sha: 30d39b100f632aa6a2cbf8898365324f63d43086
+- seed_message_preview: [$worktree-create](/Users/constantine.ivshin/!AI/new-project-starter/skills/worktree-create/SKILL.md) логи действий прод
+- db_bootstrap_status: copied
+- db_bootstrap_source: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/backend/data/gantt-bb.sqlite
+- db_bootstrap_reason: -
+- dependency_bootstrap_status: ready
+- dependency_bootstrap_root_status: installed
+- dependency_bootstrap_backend_status: installed
+- dependency_bootstrap_failure: -
+
+### CODEX_WORKTREE_TRUST — 2026-12-24 13:52:31
+- trustStatus: verified
+- trustDiagnostics: Exact worktree trust saved and verified before opening.
+
+### QA_ATTEMPT #1 — 2026-12-24 14:22:02
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: tests
+- failed_stages: tests
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### TRIZ_TRIGGER — 2026-12-24 14:22:02
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: CODEX_MEMORY.md, Docs/diagnostics-operator.md, backend/src/diagnostics/cli.js, backend/src/diagnostics/http.js, backend/src/diagnostics/schema.d.ts, backend/src/diagnostics/schema.js, backend/src/diagnostics/store.js, backend/src/routes/state.js, backend/src/routes/workspaceImport.js, scripts/diagnostics-contract.test.ts, scripts/diagnostics-performance.mjs, src/app/_components/BudgetReserve.tsx, src/app/_components/ManualMoveDialog.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PlanningDataIssues.tsx, src/app/_components/ProjectAccess.tsx, src/app/_components/ProjectsList.tsx, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/diagnostics.test.ts, src/lib/diagnostics.ts, src/lib/gantt/useManualMove.ts, tests/e2e/diagnostics.flow.ts, backend/src/diagnostics/actions.js, backend/src/diagnostics/report.js, backend/tests/contracts/diagnostics-report.test.mjs, plans/2026-12-24-1358-zhurnal-deystviy-prod.md, src/lib/diagnosticChanges.test.ts, src/lib/diagnosticChanges.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"historicalRecurrence":{"matched":true,"tokens":["действий","codexmemory","diagnosticsoperator","diagnostics","schemad","schema","store","routes","state","workspaceimport","diagnosticscontracttest","diagnosticsperformance","components","budgetreserve","manualmovedialog","metrichelptooltip","periodplanningpanel","planningdataissues","projectaccess","projectslist","savedstatesdialogcontroller","teamplanspanel","weeklyreportpanel","diagnosticstest","gantt","usemanualmove","diagnosticsflow","actions","report","contracts"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"schema"}]}}
+
+### QA_ATTEMPT #2 — 2026-12-24 14:27:38
+- status: FAIL
+- exit_code: 130
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 130
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #3 — 2026-12-24 14:35:33
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaInputDrift
+- failed_stages: qaInputDrift
+- ui_smoke_status: SKIP
+- ui_smoke_exit_code: -
+- ui_smoke_reason: qa_agent_failed
+
+### QA_ATTEMPT #4 — 2026-12-24 14:37:17
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #5 — 2026-12-24 14:47:45
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-24 14:56:12
+- status: required
+- reasons: qa_repeat_stage
+- changed_files: CODEX_MEMORY.md, Docs/diagnostics-operator.md, backend/src/diagnostics/cli.js, backend/src/diagnostics/http.js, backend/src/diagnostics/schema.d.ts, backend/src/diagnostics/schema.js, backend/src/diagnostics/store.js, backend/src/index.js, backend/src/routes/state.js, backend/src/routes/workspaceImport.js, backend/tests/contracts/diagnostics-http.test.mjs, scripts/diagnostics-contract.test.ts, scripts/diagnostics-performance.mjs, src/app/_components/BudgetReserve.tsx, src/app/_components/ManualMoveDialog.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PlanningDataIssues.tsx, src/app/_components/ProjectAccess.tsx, src/app/_components/ProjectsList.tsx, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/lib/api.ts, src/lib/diagnostics.test.ts, src/lib/diagnostics.ts, src/lib/gantt/useManualMove.ts, tests/e2e/constraint-policy.flow.ts, tests/e2e/diagnostics.flow.ts, tests/e2e/pr-smoke.spec.ts, backend/src/diagnostics/actions.js, backend/src/diagnostics/report.js, backend/tests/contracts/diagnostics-report.test.mjs, plans/2026-12-24-1358-zhurnal-deystviy-prod.md, src/lib/diagnosticChanges.test.ts, src/lib/diagnosticChanges.ts
+- details: {"crossModuleConflict":{"zones":["api","core","ui"],"zoneCount":3},"qaRepeatStage":{"stage":"qaSmokePr","repeatCount":2},"historicalRecurrence":{"matched":true,"tokens":["действий","codexmemory","diagnosticsoperator","diagnostics","schemad","schema","store","routes","state","workspaceimport","contracts","diagnosticshttptest","diagnosticscontracttest","diagnosticsperformance","components","budgetreserve","manualmovedialog","metrichelptooltip","periodplanningpanel","planningdataissues","projectaccess","projectslist","savedstatesdialogcontroller","teamplanspanel","weeklyreportpanel","diagnosticstest","gantt","usemanualmove","constraintpolicyflow","diagnosticsflow"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1541-gantt-heatmap-resource-groups.md","token":"gantt"},{"source":"plans/2026-02-20-1548-fs-same-day-dependency.md","token":"gantt"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"schema"}]}}
+
+### QA_ATTEMPT #6 — 2026-12-24 14:58:32
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #7 — 2026-12-24 15:11:34
+- status: FAIL
+- exit_code: 1
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 1
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #8 — 2026-12-24 15:25:16
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-24 15:35:40
+- status: PASS
+- head_sha: 30d39b100f632aa6a2cbf8898365324f63d43086
+- qa_last_pass_at: 2026-12-24 15:35:40
+
+### QA_ATTEMPT #9 — 2026-12-24 15:38:21
+- status: FAIL
+- exit_code: 130
+- first_failed_stage: qaSmokePr
+- failed_stages: qaSmokePr
+- ui_smoke_status: FAIL
+- ui_smoke_exit_code: 130
+- ui_smoke_reason: relevant_changes
+
+### QA_ATTEMPT #10 — 2026-12-24 15:51:42
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### QA_CHECKPOINT — 2026-12-24 16:15:30
+- status: PASS
+- head_sha: 30d39b100f632aa6a2cbf8898365324f63d43086
+- qa_last_pass_at: 2026-12-24 16:15:30
+
+### PREVIEW_READY — 2026-12-24 16:15:31
+- source: qa_cycle
+- status: RUNNING
+- pid: 4869
+- frontend_url: http://127.0.0.1:3182/gant
+- backend_url: http://127.0.0.1:4182/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261224-135214-b8eb-logi-deystviy-prod-dev-all.log
+- prepared_sha: 30d39b100f632aa6a2cbf8898365324f63d43086
+
+### QA_ATTEMPT #11 — 2026-12-24 16:21:30
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### QA_ATTEMPT #12 — 2026-12-24 16:25:50
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-24 16:25:54
+- qa_status: PASS
+- commit_sha: e38db56217c5f2b24881b5a3588c2ebc9cf59994
+- commit_message: Ver. 7.33 feat: implement task scope changes | билд прошел
+- changed_files: Docs/diagnostics-operator.md, backend/src/diagnostics/actions.js, backend/src/diagnostics/cli.js, backend/src/diagnostics/http.js, backend/src/diagnostics/report.js, backend/src/diagnostics/schema.d.ts, backend/src/diagnostics/schema.js, backend/src/diagnostics/store.js, backend/src/index.js, backend/src/routes/state.js, backend/src/routes/workspaceImport.js, backend/tests/contracts/diagnostics-http.test.mjs, backend/tests/contracts/diagnostics-report.test.mjs, plans/2026-12-24-1358-zhurnal-deystviy-prod.md, scripts/diagnostics-contract.test.ts, scripts/diagnostics-performance.mjs, src/app/_components/BudgetReserve.tsx, src/app/_components/ManualMoveDialog.tsx, src/app/_components/MetricHelpTooltip.tsx, src/app/_components/PeriodPlanningPanel.tsx, src/app/_components/PlanningDataIssues.tsx, src/app/_components/ProjectAccess.tsx, src/app/_components/ProjectsList.tsx, src/app/_components/SavedStatesDialogController.tsx, src/app/_components/TeamPlansPanel.tsx, src/app/_components/WeeklyReportPanel.tsx, src/app/page.tsx, src/lib/api.httpMethodFallback.test.ts, src/lib/api.ts, src/lib/diagnosticChanges.test.ts, src/lib/diagnosticChanges.ts, src/lib/diagnostics.test.ts, src/lib/diagnostics.ts, src/lib/gantt/useManualMove.ts, tests/e2e/constraint-policy.flow.ts, tests/e2e/diagnostics.flow.ts, tests/e2e/pr-smoke.spec.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-24 16:25:55
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261224-135214-b8eb-logi-deystviy-prod
+- merge_commit_sha: 5e37f0fa0b05645a4b7e6f71c19de7ec9063d8d3
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261224-135214-b8eb -->
