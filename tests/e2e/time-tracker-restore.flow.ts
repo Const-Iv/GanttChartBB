@@ -187,8 +187,37 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     expect(first.importHistory.at(-1).kind).toBe("time-tracker");
     await chooseReport(page);
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("0:00");
-    await page.getByRole("button", { name: "Отменить", exact: true }).click();
-    expect((await read()).importHistory).toEqual(first.importHistory);
+    await page.getByRole("button", { name: "Исключено · 1" }).click();
+    await page.getByRole("button", { name: "Вернуть в импорт", exact: true }).click();
+    await page.getByLabel("Ставка в час").fill("15");
+    await page.getByRole("button", { name: "Подтвердить задачи", exact: true }).click();
+    const rateOnlyReview = page.getByTestId("hours-import-result");
+    await expect(rateOnlyReview).toContainText("Ставки");
+    await expect(rateOnlyReview).toContainText("Сотрудники");
+    await expect(rateOnlyReview).not.toContainText("Назначения и факт");
+    expect((await read()).resourceRates).toEqual(first.resourceRates);
+    await applyReview(page);
+    await expect(page.getByRole("heading", { name: "Импорт Time Tracker", exact: true })).toBeHidden();
+    const rateOnly = await read();
+    expect(rateOnly.resources[0].hourlyRate).toBe(15);
+    expect(rateOnly.assignments).toEqual(first.assignments);
+    expect(rateOnly.tasksData).toEqual(first.tasksData);
+    expect(rateOnly.importHistory).toHaveLength(first.importHistory.length + 1);
+    expect(rateOnly.importHistory[0]).toMatchObject({
+      previewHours: 0, actualHours: 0, previewAccruedAmount: 5, actualAccruedAmount: 5,
+      receiptSummary: { appliedRowCount: 0, duplicateRowCount: 1, deltaSeconds: 0 },
+    });
+    await page.getByTestId("budget-import-history-rollback").click();
+    await page.getByRole("button", { name: "Продолжить", exact: true }).click();
+    await page.getByRole("button", { name: "Удалить импорт и откатить", exact: true }).click();
+    await expect(page.getByTestId("import-rollback-step-2")).toBeHidden({ timeout: 60_000 });
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByTestId("project-app-ready")).toBeVisible();
+    const reverted = await read();
+    expect(reverted.importHistory).toEqual(first.importHistory);
+    expect(reverted.resources).toEqual(first.resources);
+    expect(reverted.resourceRates).toEqual(first.resourceRates);
+    expect(reverted.assignments).toEqual(first.assignments);
     // Reopening an already imported period also stores the previous source in the draft.
     detailedReport = true;
     const savedDraft = page.waitForResponse(response => response.url().includes("/api/state/hours-drafts/") &&
