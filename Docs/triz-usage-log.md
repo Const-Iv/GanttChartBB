@@ -2,6 +2,24 @@
 
 Журнал срабатываний TRIZ-триггеров и зафиксированных TRIZ-решений.
 
+## 2026-12-29 09:39:34 — TRIZ_APPLIED
+- Task ID: 20261228-111754-fb33
+- Branch: codex/20261228-111754-fb33-timetracker
+- Title: Исправить автосохранение черновиков импорта при временной блокировке базы
+- Status: applied
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Разделили ожидание доступа к SQLite и обслуживание запросов. Очередь на личный черновик сохраняет порядок изменений и очистки, повтор допускается только при подтверждённой блокировке без открытой транзакции. После 45 секунд возвращается 503. Проверено на параллельном чтении, обрыве запроса и восстановлении после перезагрузки.
+- Details: {"applied_at":"2026-12-29 09:39:34"}
+
+## 2026-12-28 11:50:49 — TRIZ_TRIGGER
+- Task ID: 20261228-111754-fb33
+- Branch: codex/20261228-111754-fb33-timetracker
+- Title: Исправить автосохранение черновиков импорта при временной блокировке базы
+- Status: required
+- Reasons: cross_module_conflict, historical_recurrence
+- Summary: Auto-trigger from task:qa:agent
+- Details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","автосохранение","черновиков","импорта","временной","блокировке","routes","state","timetrackerrestoreflow","contracts","hoursdraftcontentiontest"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
 ## 2026-12-24 20:02:50 — TRIZ_TRIGGER
 - Task ID: 20261224-193202-6c16
 - Branch: codex/20261224-193202-6c16-timetracker

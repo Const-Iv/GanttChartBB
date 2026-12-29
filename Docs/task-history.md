@@ -44794,4 +44794,92 @@
 - reason: -
 - resume_command: -
 
+### PUSH_MAIN — 2026-12-24 20:06:37
+- status: SUCCESS
+- qa_status: PASS
+- commit_sha: dead62c75d01dd64ddfca271dc18ccfecd7cab87
+- autocommit_applied: true
+- autocommit_sha: dead62c75d01dd64ddfca271dc18ccfecd7cab87
+- reason: -
+- resume_command: -
+
 <!-- /TASK:20261224-193202-6c16 -->
+
+## Task 20261228-111754-fb33 — Исправить автосохранение черновиков импорта при временной блокировке базы
+<!-- TASK:20261228-111754-fb33 -->
+- Task ID: `20261228-111754-fb33`
+- Title: Исправить автосохранение черновиков импорта при временной блокировке базы
+- Branch: `codex/20261228-111754-fb33-timetracker`
+- Worktree Path: `/Users/constantine.ivshin/.codex/worktrees/20261111-153751-1ff3/gantt-bb-timetracker`
+- Created At: 2026-12-28 11:17:54
+- Base Ref: `main`
+- Start SHA: `dead62c75d01dd64ddfca271dc18ccfecd7cab87`
+
+### CYCLE_START — 2026-12-28 11:17:54
+- workspace_id: 20261111-153751-1ff3
+- previous_task_id: 20261224-193202-6c16
+- cycle_number: 9
+- receipt_digest: 6955a08b48675f2fc122b4cb8024b938efb790d47977eb0d8c20f5c45c6619e1
+- base_sha: dead62c75d01dd64ddfca271dc18ccfecd7cab87
+
+### QA_ATTEMPT #1 — 2026-12-28 11:26:49
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- ui_smoke_status: PASS
+- ui_smoke_exit_code: 0
+- ui_smoke_reason: relevant_changes
+
+### TRIZ_TRIGGER — 2026-12-28 11:50:49
+- status: required
+- reasons: cross_module_conflict, historical_recurrence
+- changed_files: backend/src/db.js, backend/src/routes/state.js, tests/e2e/time-tracker-restore.flow.ts, backend/tests/contracts/hours-draft-contention.test.mjs
+- details: {"crossModuleConflict":{"zones":["api","core"],"zoneCount":2},"historicalRecurrence":{"matched":true,"tokens":["исправить","автосохранение","черновиков","импорта","временной","блокировке","routes","state","timetrackerrestoreflow","contracts","hoursdraftcontentiontest"],"matches":[{"source":"plans/2026-02-20-1209-architecture-refresh.md","token":"routes"},{"source":"plans/2026-02-20-1301-project-open-freeze.md","token":"state"},{"source":"plans/2026-02-20-1550-precise-segments-inline.md","token":"исправить"},{"source":"plans/2026-02-23-1335-gantt-group-filter.md","token":"state"},{"source":"plans/2026-02-23-1507-change-ledger-multi-worktree.md","token":"contracts"}]}}
+
+### QA_CHECKPOINT — 2026-12-28 11:50:50
+- status: PASS
+- head_sha: dead62c75d01dd64ddfca271dc18ccfecd7cab87
+- qa_last_pass_at: 2026-12-28 11:50:50
+
+### PREVIEW_READY — 2026-12-28 11:50:51
+- source: qa_cycle
+- status: RUNNING
+- pid: 49735
+- frontend_url: http://127.0.0.1:3358/gant
+- backend_url: http://127.0.0.1:4358/api/health
+- backend_issue: -
+- log_path: /Users/constantine.ivshin/!AI/Project manager Business Booster/gantt-bb/.git/codex-task-pipeline/preview/codex%2F20261228-111754-fb33-timetracker-dev-all.log
+- prepared_sha: dead62c75d01dd64ddfca271dc18ccfecd7cab87
+
+### TRIZ_APPLIED — 2026-12-29 09:39:34
+- status: applied
+- reasons: cross_module_conflict, historical_recurrence
+- summary: Разделили ожидание доступа к SQLite и обслуживание запросов. Очередь на личный черновик сохраняет порядок изменений и очистки, повтор допускается только при подтверждённой блокировке без открытой транзакции. После 45 секунд возвращается 503. Проверено на параллельном чтении, обрыве запроса и восстановлении после перезагрузки.
+
+### QA_ATTEMPT #2 — 2026-12-29 09:41:22
+- status: PASS
+- exit_code: 0
+- first_failed_stage: -
+- failed_stages: -
+- failure_class: -
+- failure_fingerprint: -
+- scope_relation: -
+- baseline_entry_id: -
+
+### COMMIT_PUSH — 2026-12-29 09:41:25
+- qa_status: PASS
+- commit_sha: cd27c68082fdb9da5967c3a97977134644f618bd
+- commit_message: Ver. 7.39 fix: fix task implementation issues | билд прошел
+- changed_files: backend/src/db.js, backend/src/routes/state.js, backend/tests/contracts/hours-draft-contention.test.mjs, tests/e2e/time-tracker-restore.flow.ts
+- push_status: ok
+
+### MERGE_MAIN — 2026-12-29 09:41:28
+- mode: auto-local
+- status: SUCCESS
+- source_branch: codex/20261228-111754-fb33-timetracker
+- merge_commit_sha: cfcac059bfc55ef99f84e16b09f20371591f2f50
+- reason: -
+- resume_command: -
+
+<!-- /TASK:20261228-111754-fb33 -->
