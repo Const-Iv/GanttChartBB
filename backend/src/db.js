@@ -6612,6 +6612,47 @@ const personalHoursDrafts = (projectId, principal, key, action, draft) => {
   return { ok: true };
 };
 
+// Take the write lock before reading the pending-review guard. With a long
+// reader, fail fast here instead of blocking every HTTP request in SQLite.
+const commitHoursDraft = db.transaction(personalHoursDrafts).exclusive;
+const tryHoursDraftWrite = (...args) => {
+  const timeout = db.pragma("busy_timeout", { simple: true });
+  db.pragma("busy_timeout = 0");
+  try {
+    return commitHoursDraft(...args);
+  } finally {
+    // The connection is shared. Never await with its timeout changed.
+    db.pragma(`busy_timeout = ${timeout}`);
+  }
+};
+
+const draftWrites = new Map();
+const writePersonalHoursDraft = async (projectId, principal, key, action, draft, disconnected) => {
+  const scope = JSON.stringify([resolveProjectId(projectId), normalizeProjectViewPrincipal(principal), key]);
+  const deadline = performance.now() + 45_000;
+  // A delayed save must not overtake a later edit or resurrect a cleared draft.
+  const previous = draftWrites.get(scope);
+  const write = async () => {
+    let delay = 50;
+    while (!disconnected()) {
+      try {
+        return tryHoursDraftWrite(projectId, principal, key, action, draft);
+      } catch (error) {
+        if (error.code !== "SQLITE_BUSY" || db.inTransaction || performance.now() + delay > deadline) throw error;
+        await new Promise(resolve => setTimeout(resolve, delay));
+        delay = Math.min(delay * 2, 1000);
+      }
+    }
+  };
+  const pending = previous ? previous.then(write, write) : write();
+  draftWrites.set(scope, pending);
+  try {
+    return await pending;
+  } finally {
+    if (draftWrites.get(scope) === pending) draftWrites.delete(scope);
+  }
+};
+
 // A preview runs the same validation, normalization and history writes inside a
 // savepoint. No changes, including the idempotency receipt, survive the probe.
 const reviewedImport = (payload, projectId, principal, preview) => {
@@ -8881,6 +8922,7 @@ module.exports = {
   loadProjectViewState,
   applyProjectChanges: applyRevisionCheckedChanges,
   personalHoursDrafts,
+  writePersonalHoursDraft,
   previewHoursImport: (payload, projectId, principal) => reviewedImport(payload, projectId, principal, true),
   readManualMoveOutcome,
   closeManualMove,

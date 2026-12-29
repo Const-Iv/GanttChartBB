@@ -6,6 +6,7 @@ const {
   applyProjectChanges,
   previewHoursImport,
   personalHoursDrafts,
+  writePersonalHoursDraft,
   readManualMoveOutcome,
   closeManualMove,
   exportProjectWorkspace,
@@ -327,13 +328,24 @@ router.post("/manual-move/:id/close", (req,res) => {
   }
 });
 
-const hoursDraft = action => (req, res) => {
+const hoursDraft = action => async (req, res) => {
   res.set("Cache-Control", "no-store");
   try {
-    const draft = personalHoursDrafts(req.query.projectId, req.auth?.username, req.params.key, action, req.body);
+    const args = [req.query.projectId, req.auth?.username, req.params.key, action, req.body];
+    const draft = action === "save" || action === "clear"
+      ? await writePersonalHoursDraft(...args, () => res.destroyed)
+      : personalHoursDrafts(...args);
+    if (res.destroyed) return;
     if (!draft) return res.status(404).json({ error: "Черновик отсутствует." });
     res.json(draft);
-  } catch {
+  } catch (error) {
+    captureError(error);
+    if (error.code === "SQLITE_BUSY") {
+      return res.status(503).json({ code: "SQLITE_BUSY", error: "База временно занята. Попробуйте ещё раз." });
+    }
+    if (error.code?.startsWith("SQLITE_")) {
+      return res.status(500).json({ error: "Не удалось обработать личный черновик." });
+    }
     res.status(400).json({ error: "Не удалось обработать личный черновик." });
   }
 };
