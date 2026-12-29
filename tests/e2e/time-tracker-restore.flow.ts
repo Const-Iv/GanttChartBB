@@ -189,7 +189,20 @@ test("PR smoke: time tracker restores shared wizard, exact replay, corrections a
     await expect(page.getByTestId("time-doctor-effect-hours")).toContainText("0:00");
     await page.getByRole("button", { name: "Исключено · 1" }).click();
     await page.getByRole("button", { name: "Вернуть в импорт", exact: true }).click();
+    const writing = page.waitForResponse(response => response.url().includes("/api/state/hours-drafts/") &&
+      response.request().method() === "PUT");
+    await page.getByLabel("Ставка в час").fill("12");
     await page.getByLabel("Ставка в час").fill("15");
+    const draftWrite = await writing;
+    expect(draftWrite.ok()).toBe(true);
+    expect(new URL(draftWrite.url()).searchParams.get("projectId")).toBe(workspace.projectId);
+    await expect.poll(async () => (await (await request.get(draftWrite.url())).json()).answers.rates[resourceId]?.amount).toBe(15);
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByText("Личные черновики (1)", { exact: true }).click();
+    await page.getByRole("button", { name: /^Продолжить · time-tracker-api_/ }).click();
+    await page.getByRole("button", { name: /^(Внимание|Готово) · 1$/ }).click();
+    await expect(page.getByLabel("Ставка в час")).toHaveValue("15");
+    expect((await read()).resources).toEqual(first.resources);
     await page.getByRole("button", { name: "Подтвердить задачи", exact: true }).click();
     const rateOnlyReview = page.getByTestId("hours-import-result");
     await expect(rateOnlyReview).toContainText("Ставки");
